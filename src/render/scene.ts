@@ -27,6 +27,8 @@ interface VesselView {
   radius: number;
   grow: number;
   cells: Float32Array;
+  /** Per sample: 1 where a vessel drawn later runs over this one. */
+  under: Uint8Array;
 }
 
 export interface Stroke {
@@ -40,6 +42,11 @@ export const radiusOf = (size: number): number => 0.56 * 2 ** (size / 4);
 const QUALITY = [
   { cells: 900, dpr: 2.5 }, { cells: 520, dpr: 2 }, { cells: 300, dpr: 1.5 }, { cells: 150, dpr: 1.15 },
 ];
+/** The night-blue that vessels fade into, and the dark edge that separates them where they cross. */
+const NIGHT: pal.RGB = [0.07, 0.09, 0.16];
+const CASING: pal.RGB = [0.02, 0.03, 0.06];
+const EDGE = 0.55;
+const towards = (a: pal.RGB, b: pal.RGB, k: number): pal.RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const ORGAN_TYPE = { leg: 0, arm: 0, torso: 0, brain: 1, gut: 2, liver: 3, skin: 4, cor: 5 } as const;
 
 /** Draws one athlete and one network. Reads simulation snapshots and never changes them. */
@@ -223,10 +230,11 @@ export class Scene {
       const b = depth.get(v.b) ?? 200;
       return {
         v, i, rest, now: new Float32Array(rest.length), n, len, from: v.kind === 'a' ? Math.min(a, b) * (a <= b ? 1 : -1) : 999,
-        radius: o?.radius ?? 0.2, grow: o?.grow ?? 0, cells: o?.cells ?? new Float32Array(0),
+        radius: o?.radius ?? 0.2, grow: o?.grow ?? 0, cells: o?.cells ?? new Float32Array(0), under: new Uint8Array(n),
       };
     });
     if (this.snap && this.snap.flow.length !== this.views.length) this.snap = null;
+    this.stacked = '';
     this.deal();
   }
   setGhost(pts: Pt[] | null, kind: 'a' | 'v' = 'v'): void {
@@ -245,7 +253,7 @@ export class Scene {
     let total = 0;
     for (const v of this.views) total += v.len * 2 ** (v.v.size / 4);
     const budget = QUALITY[this.quality]!.cells;
-    const per = Math.min(0.55, budget / Math.max(1, total));
+    const per = Math.min(0.34, budget / Math.max(1, total));
     for (const v of this.views) {
       const n = Math.max(2, Math.round(v.len * 2 ** (v.v.size / 4) * per));
       if (v.cells.length === n * 3) continue;
@@ -396,11 +404,11 @@ export class Scene {
   }
 
   /** One tube from samples that are already warped. */
-  private tube(pts: Float32Array, n: number, upTo: number, radius: number, col: (t: number) => pal.RGB, alpha: number, glow: number, casing: number, dash: number, pulseFrom = 999, len = 1): void {
+  private tube(pts: Float32Array, n: number, upTo: number, radius: number, col: (t: number) => pal.RGB, alpha: number, glow: number, casing: number, plain: number, pulseFrom = 999, len = 1): void {
     const b = this.tubes;
     const count = Math.max(2, Math.min(n, Math.ceil(upTo * (n - 1)) + 1));
     if (!b.room(count * 2 + 4)) return;
-    const start = b.verts;
+    let start = b.verts;
     const margin = glow > 0.01 ? 2.2 : casing + 0.3;
     let s = 0;
     const dir = pulseFrom < 0 ? -1 : 1;
@@ -419,11 +427,17 @@ export class Scene {
         const o = b.verts * 13;
         D[o] = x + nx * w * side; D[o + 1] = y + ny * w * side; D[o + 2] = w * side; D[o + 3] = s;
         D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = alpha;
-        D[o + 8] = r; D[o + 9] = glow; D[o + 10] = casing; D[o + 11] = dash; D[o + 12] = cap;
+        D[o + 8] = r; D[o + 9] = glow; D[o + 10] = casing; D[o + 11] = plain; D[o + 12] = cap;
         b.verts++;
       }
       const k = b.verts;
       if (k - start > 2) b.quadIndex(k - 4, k - 3, k - 2, k - 1);
+    };
+    const aim = (x: number, y: number): void => {
+      ux = x;
+      uy = y;
+      nx = -y;
+      ny = x;
     };
     for (let i = 0; i < count; i++) {
       const x = pts[2 * i]!;
@@ -443,14 +457,32 @@ export class Scene {
         w -= Math.floor(w);
         const e = Math.exp(-(((w - 0.12) * 9) ** 2)) * Math.exp(-d / 190);
         r *= 1 + 0.2 * e;
-        const k = 0.5 * e;
+        const k = 0.16 * e;
         c = [c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k * 0.8, c[2] + (1 - c[2]) * k * 0.7];
       }
-      ux = dx / l;
-      uy = dy / l;
-      nx = -uy;
-      ny = ux;
       const e = r + margin;
+      if (i > 0 && i < count - 1) {
+        // a bend tighter than the tube is wide would fold the ribbon: end it round and start again
+        const ax = x - pts[p]!;
+        const ay = y - pts[p + 1]!;
+        const bx = pts[q]! - x;
+        const by = pts[q + 1]! - y;
+        const la = Math.hypot(ax, ay);
+        const lb = Math.hypot(bx, by);
+        const cos = (ax * bx + ay * by) / Math.max(1e-6, la * lb);
+        const half = Math.sqrt(Math.max(0, 1 - cos) / Math.max(1e-6, 1 + cos));
+        if (la > 1e-3 && lb > 1e-3 && half * e > Math.min(la, lb) * 0.5 && b.room((count - i) * 2 + 8)) {
+          aim(ax / la, ay / la);
+          row(x, y, 0);
+          row(x + ux * e, y + uy * e, e);
+          start = b.verts;
+          aim(bx / lb, by / lb);
+          row(x - ux * e, y - uy * e, e);
+          row(x, y, 0);
+          continue;
+        }
+      }
+      aim(dx / l, dy / l);
       if (i === 0) row(x - ux * e, y - uy * e, e);
       row(x, y, 0);
       if (i === count - 1) row(x + ux * e, y + uy * e, e);
@@ -480,7 +512,7 @@ export class Scene {
       case 'oxygen': return pal.blood(s.o2a[i]! + (s.o2b[i]! - s.o2a[i]!) * t);
       case 'flow': {
         const c = pal.blood(s.flow[i] === 0 ? (v.v.kind === 'a' ? 0.15 : 0.04) : s.o2a[i]! + (s.o2b[i]! - s.o2a[i]!) * t);
-        const k = 0.36 + 0.3 * Math.min(1, Math.sqrt(Math.abs(s.flow[i]!) / 9));
+        const k = 0.6 + 0.25 * Math.min(1, Math.sqrt(Math.abs(s.flow[i]!) / 9));
         return [c[0] * k, c[1] * k, c[2] * k];
       }
     }
@@ -494,7 +526,7 @@ export class Scene {
   private drawTubes(dt: number): void {
     const { snap, dim } = this;
     for (const s of this.stubs)
-      this.tube(this.warpAll(s.rest), s.rest.length / 2, 1, s.r, () => (this.lens === 'pressure' ? pal.pressure(s.o2 > 0.1 ? snap?.pa ?? 80 : snap?.pv ?? 5) : pal.blood(s.o2)), 0.75 * dim, 0.12, 0.35, 0);
+      this.tube(this.warpAll(s.rest), s.rest.length / 2, 1, s.r, () => (this.lens === 'pressure' ? pal.pressure(s.o2 > 0.1 ? snap?.pa ?? 80 : snap?.pv ?? 5) : towards(pal.blood(s.o2), NIGHT, 0.35)), dim, 0, 0.35, 0);
     // capillaries fan out inside each ring
     this.places.forEach((p, i) => {
       const o = snap?.organs[i];
@@ -506,28 +538,39 @@ export class Scene {
         const f = (k / (nc - 1) - 0.5) * 2;
         const m = this.bed(p, f);
         const lit = o && o.flow > 0.001;
-        this.tube(this.warpAll(m), m.length / 2, 1, 0.2 + 0.24 * open, (t) => (lit ? (this.lens === 'heat' ? pal.heat(p.kind === 'skin' ? 0.7 - t : t * 1.2) : pal.blood(o2 + (after - o2) * t)) : [0.3, 0.36, 0.5]), dim * (lit ? 0.35 + 0.4 * open : 0.35), 0, 0, 0);
+        this.tube(this.warpAll(m), m.length / 2, 1, 0.2 + 0.24 * open, (t) => (lit ? (this.lens === 'heat' ? pal.heat(p.kind === 'skin' ? 0.7 - t : t * 1.2) : pal.blood(o2 + (after - o2) * t)) : [0.3, 0.36, 0.5]), dim * (lit ? 0.22 + 0.2 * open : 0.25), 0, 0, 0);
       }
     });
     const ease = 1 - Math.exp(-dt * (this.reduced ? 60 : 9));
-    for (const v of this.views) {
+    for (const v of this.stack()) {
       this.warpAll(v.rest, v.now);
       v.grow = Math.min(1, v.grow + dt * (this.reduced ? 20 : 2.6));
       v.radius += (radiusOf(v.v.size) - v.radius) * ease;
       const sel = v.v.id === this.selected;
       const spot = v.v.id === this.spot;
-      const fade = this.spot && !spot ? 0.38 : 1;
-      const alive = snap ? Math.min(1, 0.5 + Math.abs(snap.flow[v.i]!) * 0.6) : 0.55;
-      const throb = spot ? 0.75 + 0.35 * Math.sin(this.time * 5) : 0;
-      if (sel || spot) this.tube(v.now, v.n, 1, v.radius + (spot ? 1 + 0.35 * throb : 0.75), () => (spot ? pal.AMBER : pal.BONE), spot ? 1 : 0.9, spot ? 0.9 : 0.35, 0, 0);
-      this.tube(v.now, v.n, v.grow, v.radius, (t) => this.lensColor(v, t), dim * fade * alive, 0.16 + 0.2 * alive, 0.55, 0, this.lens === 'flow' ? v.from : 999, v.len);
+      const fade = this.spot && !spot ? 0.6 : 1;
+      const alive = snap ? Math.min(1, 0.6 + Math.abs(snap.flow[v.i]!) * 0.5) : 0.65;
+      const throb = spot && !this.reduced ? 0.5 + 0.5 * Math.sin(this.time * 4) : 0;
+      // one crisp line around the vessel that is meant, instead of light over everything near it
+      if (sel || spot) this.tube(v.now, v.n, 1, v.radius + EDGE + 0.55 + 0.2 * throb, () => (spot ? pal.AMBER : pal.BONE), 1, 0, 0, 1);
+      this.tube(v.now, v.n, v.grow, v.radius + EDGE, () => CASING, 0.9 * dim, 0, 0, 1);
+      this.tube(v.now, v.n, v.grow, v.radius, (t) => towards(NIGHT, this.lensColor(v, t), fade * alive), dim, 0, 0, 0, this.lens === 'flow' ? v.from : 999, v.len);
     }
+    if (this.design && this.running)
+      // during a run there are no knots to grab, so close the seams where vessels join
+      for (const [name, at] of Object.entries(this.design.nodes)) {
+        const v = this.views.filter((x) => x.v.a === name || x.v.b === name).sort((p, q) => q.radius - p.radius)[0];
+        if (!v) continue;
+        this.warp.at(at[0], at[1]);
+        const flow = Math.min(1, 0.6 + Math.abs(snap?.flow[v.i] ?? 0) * 0.5);
+        this.dot(this.cells, this.warp.x, this.warp.y, (v.radius * 0.85) / 0.75, towards(NIGHT, this.lensColor(v, v.v.a === name ? 0 : 1), flow), dim, 6, 0, 0, 0.12);
+      }
     if (this.ghost) {
       // a suggestion: a faint tube with cells wandering the way the blood would go
       const n = this.ghost.rest.length / 2;
       const col = pal.blood(this.ghost.kind === 'a' ? 0.19 : 0.07);
       this.warpAll(this.ghost.rest);
-      this.tube(this.scratch, n, 1, 1.25, () => col, 0.34, 0.3, 0, 0);
+      this.tube(this.scratch, n, 1, 1.25, () => col, 0.4, 0, 0, 0);
       const cells = Math.round(n / 3.2);
       for (let k = 0; k < cells; k++) {
         const at = ((k / cells + this.time * 0.22) % 1) * (n - 1);
@@ -542,10 +585,31 @@ export class Scene {
       const f = flat(curve(this.stroke.pts, 1.5)).slice(0, 1200);
       const k = this.stroke.kind;
       const col: pal.RGB = k === 'a' ? pal.blood(0.2) : k === 'v' ? pal.blood(0.06) : pal.BONE;
-      this.tube(f, f.length / 2, 1, 1.35, () => col, 1, this.stroke.valid ? 1.1 : 0.5, 0.3, 0);
+      this.tube(f, f.length / 2, 1, 1.35, () => col, 1, this.stroke.valid ? 0.35 : 0, 0.3, 0);
     }
     this.drawNerves();
   }
+
+  /** Vessels in drawing order. The one that is pointed at or selected comes last, so nothing runs over it. */
+  private stack(): VesselView[] {
+    const top = (v: VesselView): boolean => v.v.id === this.spot || v.v.id === this.selected;
+    const key = `${this.spot}|${this.selected}`;
+    if (this.stacked === key) return this.order;
+    this.stacked = key;
+    this.order = [...this.views.filter((v) => !top(v)), ...this.views.filter(top)];
+    this.order.forEach((v, a) => {
+      v.under.fill(0);
+      for (const w of this.order.slice(a + 1)) {
+        const r = radiusOf(w.v.size) + EDGE;
+        for (let i = 0; i < v.n; i++)
+          for (let k = 0; k < w.n && !v.under[i]; k++)
+            if ((v.rest[2 * i]! - w.rest[2 * k]!) ** 2 + (v.rest[2 * i + 1]! - w.rest[2 * k + 1]!) ** 2 < r * r) v.under[i] = 1;
+      }
+    });
+    return this.order;
+  }
+  private order: VesselView[] = [];
+  private stacked = '';
 
   /** One capillary: an arc from inlet to outlet, f from −1 to 1 spreads them out. */
   private bed(p: OrganPlace, f: number): Float32Array {
@@ -583,7 +647,7 @@ export class Scene {
       const on = this.ruleOn[i] ?? false;
       for (const g of targets) {
         const f = flat(this.nervePath(r, g));
-        this.tube(this.warpAll(f), f.length / 2, 1, on ? 0.6 : 0.34, () => pal.GOLD, on ? 1 : 0.7, on ? 0.9 : 0.2, 0.25, 0);
+        this.tube(this.warpAll(f), f.length / 2, 1, on ? 0.6 : 0.34, () => pal.GOLD, on ? 1 : 0.7, on ? 0.35 : 0, 0.25, 0);
         if (on)
           for (let k = 0; k < 3; k++) {
             const t = (this.time * 1.3 + k / 3) % 1;
@@ -613,6 +677,7 @@ export class Scene {
   private drawCells(sim: number, dt: number): void {
     const { snap } = this;
     const still = this.running && this.speed === 0;
+    const aa = Math.min(0.24, 1 / this.cam.s / this.app.renderer.resolution / 0.6);
     const lensDim = this.lens === 'flow' ? 1 : this.lens === 'oxygen' ? 0.7 : 0.35;
     for (const v of this.views) {
       const f = snap ? snap.flow[v.i]! : 0;
@@ -621,7 +686,8 @@ export class Scene {
       const step = still ? 0 : ((speed === 0 ? 0 : speed) * Math.min(sim, dt * 2.2)) / v.len;
       const c = v.cells;
       const r = v.radius;
-      const size = 0.75 + r * 0.42;
+      const size = 0.42 + r * 0.2;
+      const fade = this.spot && v.v.id !== this.spot ? 0.45 : 1;
       const stretch = Math.min(1, Math.abs(speed) / 60);
       for (let k = 0; k < c.length; k += 3) {
         let s = c[k]! + step * (1.25 - 0.55 * c[k + 1]! * c[k + 1]!);
@@ -631,6 +697,7 @@ export class Scene {
         const at = s * (v.n - 1);
         const i = Math.min(v.n - 2, Math.floor(at));
         const q = at - i;
+        if (v.under[q < 0.5 ? i : i + 1]) continue;
         const P = v.now;
         const x0 = P[2 * i]!;
         const y0 = P[2 * i + 1]!;
@@ -640,8 +707,8 @@ export class Scene {
         const off = c[k + 1]! * r * 0.62;
         const o2 = snap ? (f === 0 ? (v.v.kind === 'a' ? 0.14 : 0.04) : snap.o2a[v.i]! + (snap.o2b[v.i]! - snap.o2a[v.i]!) * s) : v.v.kind === 'a' ? 0.16 : 0.05;
         const col = pal.blood(o2);
-        const bright = (0.55 + 0.45 * stretch) * lensDim * this.dim;
-        this.dot(this.cells, x0 + dx * q - (dy / l) * off, y0 + dy * q + (dx / l) * off, size * c[k + 2]!, [Math.min(1, col[0] * 1.15 + 0.12), col[1] + 0.12, col[2] + 0.12], bright);
+        const bright = (0.6 + 0.3 * stretch) * lensDim * fade * this.dim;
+        this.dot(this.cells, x0 + dx * q - (dy / l) * off, y0 + dy * q + (dx / l) * off, size * c[k + 2]!, towards(col, [1, 1, 1], 0.55), bright, 6, 0, 0, aa);
       }
     }
     for (const b of this.burst) {
@@ -664,7 +731,7 @@ export class Scene {
           const t = (this.time * (0.35 + Math.min(0.9, o.flow * 0.16)) + k * 0.381) % 1;
           const j = Math.floor(t * (m.length / 2 - 1)) * 2;
           this.warp.at(m[j]!, m[j + 1]!);
-          this.dot(this.cells, this.warp.x, this.warp.y, 1.05, pal.blood(o.o2in + (after - o.o2in) * t), 0.8 * this.dim);
+          this.dot(this.cells, this.warp.x, this.warp.y, 0.5, towards(pal.blood(o.o2in + (after - o.o2in) * t), [1, 1, 1], 0.3), 0.55 * this.dim, 6, 0, 0, aa);
         }
       });
   }

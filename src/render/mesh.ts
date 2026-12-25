@@ -64,7 +64,7 @@ export class Batch {
   private lastIndices = 0;
 }
 
-/** Vessels as soft tubes: dark casing, shaded core and a glow that adds light. */
+/** Vessels as soft tubes with a shaded core; aFx.w = 1 makes the colour flat, for outlines and casings. */
 export const ribbonBatch = (maxVerts: number): Batch =>
   new Batch(13, maxVerts, { aPosition: [2, 0], aSide: [2, 2], aCol: [4, 4], aFx: [4, 8], aCap: [1, 12] }, `
 in vec2 aSide; in vec4 aCol; in vec4 aFx; in float aCap;
@@ -74,19 +74,17 @@ in vec2 vSide; in vec4 vCol; in vec4 vFx; in float vCap;
 uniform float uTime; uniform float uPx;
 void main(){
   // vSide.x: signed distance from the axis in cm, vSide.y: distance along in cm
-  // vFx: radius, glow, casing, dash
+  // vFx: radius, glow, casing, flat
   float r = vFx.x; float d = length(vec2(vSide.x, vCap)); float aa = uPx;
   float core = 1.0 - smoothstep(r-aa, r+aa, d);
   float q = clamp(d/r,0.0,1.0);
-  float shade = 0.42 + 0.58*sqrt(1.0-q*q*0.92);
-  float dash = 1.0;
-  if (vFx.w > 0.5) dash = smoothstep(0.42,0.5,abs(fract(vSide.y/3.4 - uTime*0.35)-0.5)*2.0*0.9+0.1);
+  float shade = mix(0.42 + 0.58*sqrt(1.0-q*q*0.92), 1.0, vFx.w);
   float cas = (1.0 - smoothstep(r+vFx.z-aa, r+vFx.z+aa, d))*step(0.01,vFx.z);
   float out_ = max(0.0, d-r);
   float glow = exp(-out_*1.25)*vFx.y*(1.0-core);
-  float a = core*vCol.a*dash;
-  float dark = max(a, cas*0.82*min(1.0,vCol.a*1.4)*dash);
-  vec3 rgb = vCol.rgb*shade*a + vec3(0.02,0.03,0.06)*(dark-a) + vCol.rgb*glow*vCol.a*dash;
+  float a = core*vCol.a;
+  float dark = max(a, cas*0.82*min(1.0,vCol.a*1.4));
+  vec3 rgb = vCol.rgb*shade*a + vec3(0.02,0.03,0.06)*(dark-a) + vCol.rgb*glow*vCol.a;
   finalColor = vec4(rgb, dark);
 }`);
 
@@ -128,6 +126,10 @@ void main(){
   } else if (k < 4.5) {     // thin target circle
     float c = 1.0 - smoothstep(0.05-aa,0.05+aa,abs(r-0.9));
     finalColor = vec4(vCol.rgb*c, c)*vCol.a; return;
+  }
+  if (k > 5.5) {            // blood cell in a vessel: a small solid dot, no light around it
+    a = (1.0 - smoothstep(0.75-aa,0.75+aa,r))*vCol.a;
+    finalColor = vec4(vCol.rgb*a, a); return;
   }
   // junction: small solid knot
   float c = 1.0 - smoothstep(0.5-aa,0.5+aa,r); float e = 1.0 - smoothstep(0.75-aa,0.75+aa,r);
@@ -182,7 +184,7 @@ void main(){
   }
   float in_ = smoothstep(0.0,0.06,h);
   edge = in_*(1.0-smoothstep(0.06,0.26,h));
-  float light = in_*(0.10+0.34*work) + edge*(0.35+0.4*work) + ln*in_*(0.22+0.5*work);
-  float halo = smoothstep(-0.9,0.1,h)*(1.0-in_)*0.10*work;
+  float light = in_*(0.09+0.20*work) + edge*(0.28+0.2*work) + ln*in_*(0.12+0.22*work);
+  float halo = smoothstep(-0.9,0.1,h)*(1.0-in_)*0.04*work;
   finalColor = vec4(vCol.rgb*(light+halo)*vCol.a, in_*0.30*vCol.a);
 }`);

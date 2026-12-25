@@ -35,6 +35,9 @@ Choices made while building, and why. The physics of the brief is implemented as
 - Holding a vessel bends it; holding or selecting a junction moves it. A quick drag always draws, so nothing moves by accident.
 - Starting another line while the way back is suggested accepts the suggestion, unless you start at that outlet yourself.
 - Blood is the only saturated colour on the screen. Buttons and text are bone white, nerves are gold, trouble is amber and red with an icon.
+- Nothing on the play screen glows for decoration. Vessels are solid tubes, blood cells are small dots inside them, and the body stays in the background.
+  A vessel that is selected or pointed at gets one thin outline and is drawn on top; the others fade a little.
+- A stroke starts straight from its port, even when the finger lands beside it, so it leaves no hook there.
 - Size numerals are set in a variable font that gets wider with the vessel.
 - In the pressure, oxygen and heat lenses the number in a ring belongs to the lens. The ring itself always shows the need.
 - The skin's ring shows the heat balance, because its oxygen need is close to nothing.

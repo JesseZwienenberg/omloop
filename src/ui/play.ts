@@ -14,7 +14,7 @@ import { effortOf } from '../sim/physio';
 import { bottlenecks, condOf, connected, diagnose, type Diagnosis } from '../sim/diagnose';
 import { cloneDesign, compile, emptyDesign, type Design } from '../sim/design';
 import { resultOf, type Result, type Task } from '../sim/evaluate';
-import type { Pt } from '../sim/geom';
+import { dist, type Pt } from '../sim/geom';
 
 import type { Net } from '../sim/net';
 import { DT, Run } from '../sim/run';
@@ -296,10 +296,15 @@ export class Play implements Screen {
     if (end && (!before || before.type !== end.type || (end.type === 'vessel' ? (before as typeof end).id !== end.id : (before as { name: string }).name !== end.name))) sound.snap();
     const l = end ? link(s.from, end) : null;
     const kind = l && 'kind' in l ? l.kind : scene.stroke?.kind ?? null;
-    const pts = end ? this.trimTo(s.pts, end.at) : [...s.pts, p];
+    const pts = end ? this.trimTo(this.trimFrom(s.pts), end.at) : [...this.trimFrom(s.pts), p];
     scene.stroke = { pts, kind, target: end?.at ?? null, valid: !!end };
     const above = y > 210;
     scene.loupeAt = { x: Math.min(scene.width - 74, Math.max(74, above ? x : x < scene.width / 2 ? x + 130 : x - 130)), y: above ? y - 112 : Math.max(80, y), world: end?.at ?? p };
+  }
+  /** A finger rarely lands exactly on a port. Leave it straight towards where the stroke goes, without a hook. */
+  private trimFrom(pts: Pt[]): Pt[] {
+    const out = pts.findIndex((p) => dist(p, pts[0]!) > this.reach());
+    return out > 1 ? [pts[0]!, ...pts.slice(out)] : pts;
   }
   /** Let the last bit of the line glide into the target instead of overshooting it. */
   private trimTo(pts: Pt[], at: Pt): Pt[] {
@@ -332,7 +337,7 @@ export class Play implements Screen {
       this.drawSay();
       return;
     }
-    const v = this.editor.add(s.from, end, this.trimTo(s.pts, end.at));
+    const v = this.editor.add(s.from, end, this.trimTo(this.trimFrom(s.pts), end.at));
     if (!v) return;
     sound.place();
     if (this.app.store.data.settings.autoReturn && v.kind === 'a') {
