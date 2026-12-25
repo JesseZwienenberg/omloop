@@ -45,12 +45,12 @@ void main(){
   float back = max(0.0,dot(n,normalize(vec3(0.8,0.25,0.2))));
   vec3 fill = mix(vec3(0.030,0.045,0.085), vec3(0.075,0.115,0.19), key);
   vec3 col = fill*in_;
-  col += vec3(0.40,0.52,0.72)*lines*in_*(0.10+0.16*key);
-  col += vec3(0.45,0.58,0.80)*major*in_*0.09;
-  col += vec3(0.42,0.60,0.86)*rim*(0.16+0.55*key);
-  col += vec3(0.30,0.26,0.55)*rim*back*0.45;
+  col += vec3(0.40,0.52,0.72)*lines*in_*(0.05+0.07*key);
+  col += vec3(0.45,0.58,0.80)*major*in_*0.04;
+  col += vec3(0.42,0.60,0.86)*rim*(0.12+0.26*key);
+  col += vec3(0.30,0.26,0.55)*rim*back*0.2;
   col += (hash(vPos*31.0)-0.5)*0.012*in_;
-  float halo = exp(min(h,0.0)*0.16)*(1.0-in_)*0.085;
+  float halo = exp(min(h,0.0)*0.16)*(1.0-in_)*0.03;
   finalColor = vec4(col + vec3(0.25,0.38,0.62)*halo, in_*0.92);
 }`;
 
