@@ -66,12 +66,12 @@ const DRAFTS: Draft[] = [
   },
   {
     id: 'two-legs', chapter: 0, name: 'Two Legs', sport: 'walk', organs: LEGS,
-    body: { fixed: 2.95 },
-    ev: { timeScale: 14, phases: [phase('walk', 'Brisk walk', 400, 1.45)] },
+    body: { fixed: 3.15 },
+    ev: { timeScale: 14, phases: [phase('walk', 'Brisk walk', 400, 1.6)] },
     intro: 'Two legs, one heart. Start a line on a vessel to branch off it.',
     learned: 'A shared trunk carries the sum of its branches, so it must be wider than each of them.',
     hint: 'The stretch both legs share has to carry double.',
-    limit: 700,
+    limit: 760,
   },
   {
     id: 'uphill', chapter: 0, name: 'Uphill', sport: 'walk', organs: LEGS,
@@ -93,7 +93,7 @@ const DRAFTS: Draft[] = [
   },
   {
     id: 'warm-up', chapter: 1, name: 'Warm-Up', sport: 'run', organs: ['brain', ...LEGS], valves: ['legs'],
-    body: { fixed: 2.6, hrTau: 20 },
+    body: { fixed: 2.6, hrTau: 22, hrMin: 45 },
     ev: {
       timeScale: 6,
       phases: [phase('gun', 'First steps', 65, 1.6, { ramp: 0.3 }), phase('pace', 'Pace', 180, 1.6), phase('kick', 'Kick', 70, 1.8)],
@@ -101,7 +101,7 @@ const DRAFTS: Draft[] = [
     intro: 'The gun goes and the legs open all at once. Set the leg valves per phase so the heart can catch up.',
     learned: 'The heart needs seconds to speed up. Opening slowly keeps the pressure alive.',
     hint: 'Close the leg valves a little in the first phase only.',
-    limit: 560,
+    limit: 720,
   },
   {
     id: 'overheating', chapter: 1, name: 'Overheating', sport: 'run', organs: ['brain', ...LEGS, ...SKIN], valves: ['legs', 'skin'],
@@ -114,8 +114,8 @@ const DRAFTS: Draft[] = [
   },
   {
     id: 'second-hand', chapter: 1, name: 'Second-Hand Blood', sport: 'run', organs: ['brain', ...LEGS, ...SKIN], valves: ['legs', 'skin'],
-    body: { fixed: 2.95, startTemp: 37.8, skinTemp: 34.3 },
-    ev: { timeScale: 26, phases: [phase('run', 'Hot run', 1500, 1.25)] },
+    body: { fixed: 2.85, startTemp: 37.2, skinTemp: 32 },
+    ev: { timeScale: 26, phases: [phase('run', 'Hot run', 1400, 1.35)] },
     intro: 'Skin needs warm blood, not fresh blood. Vessels coming back from a leg may pass through the skin first.',
     learned: 'The same litre worked twice. A bypass next to the skin keeps the way back wide enough.',
     hint: 'Draw from the leg’s outlet to the skin’s inlet, then add a second way back beside it.',
@@ -164,16 +164,16 @@ const DRAFTS: Draft[] = [
   },
   {
     id: 'rally', chapter: 2, name: 'Rally', sport: 'padel', organs: ['brain', 'gut', ...LEGS], valves: ['legs', 'gut'], slots: 2,
-    meal: 2.6, body: { fixed: 2.95 },
+    meal: 2.6, body: { fixed: 2.75 },
     ev: {
       timeScale: 8,
       phases: [phase('match', 'Match', 0, 0, { need: { gut: 9 }, random: { count: 5, work: 420, rest: 380, spread: 0.6, hard: { legs: 1.4 }, easy: { legs: 0.12 } } })],
     },
-    goals: [{ organ: 'gut', min: 0.6, text: 'Keep the gut 60% supplied on average' }],
+    goals: [{ organ: 'gut', min: 0.55, text: 'Keep the gut 55% supplied on average' }],
     intro: 'Nobody knows when the next rally starts, so a fixed plan fails. Give the body a reflex.',
     learned: 'A reflex reacts to what happens, not to what you expected.',
     hint: 'When the heart rate is high, close the gut. Until it is low again.',
-    limit: 1150,
+    limit: 1250,
   },
   {
     id: 'long-deuce', chapter: 2, name: 'Long Deuce', sport: 'padel', organs: ['brain', 'cor', 'gut', ...LEGS, ...SKIN], valves: ['legs', 'gut', 'skin'], slots: 3,
@@ -194,16 +194,16 @@ const DRAFTS: Draft[] = [
     ev: {
       timeScale: 14,
       phases: [
-        phase('m1', 'Match 1: fast points', 0, 0, { need: { gut: 9 }, random: { count: 6, work: 360, rest: 320, spread: 0.6, hard: { legs: 1.45 }, easy: { legs: 0.15 } } }),
-        phase('m2', 'Match 2: long rallies', 0, 0, { need: { gut: 9 }, random: { count: 3, work: 420, rest: 280, spread: 0.9, hard: { legs: 1.25 }, easy: { legs: 0.15 } } }),
-        phase('m3', 'Match 3: midday sun', 0, 0, { need: { gut: 9 }, skinTemp: 34, random: { count: 5, work: 400, rest: 320, spread: 0.8, hard: { legs: 1.35 }, easy: { legs: 0.2 } } }),
+        phase('match', 'Match 1: fast points', 0, 0, { need: { gut: 9 }, random: { count: 5, work: 360, rest: 420, spread: 0.6, hard: { legs: 1.45 }, easy: { legs: 0.15 } } }),
+        phase('match', 'Match 2: long rallies', 0, 0, { need: { gut: 9 }, random: { count: 3, work: 420, rest: 380, spread: 0.9, hard: { legs: 1.25 }, easy: { legs: 0.15 } } }),
+        phase('match', 'Match 3: midday sun', 0, 0, { need: { gut: 9 }, skinTemp: 34, random: { count: 5, work: 400, rest: 420, spread: 0.8, hard: { legs: 1.35 }, easy: { legs: 0.2 } } }),
       ],
     },
-    goals: [{ organ: 'gut', min: 0.57, text: 'Keep the gut 57% supplied on average' }],
+    goals: [{ organ: 'gut', min: 0.5, text: 'Keep the gut 50% supplied on average' }],
     intro: 'Three matches, three characters, one body. Your network and your reflexes must survive all of them.',
     learned: 'A robust design is not perfect anywhere, but it is good everywhere.',
     hint: 'One reflex for the gut and one for the skin already go a long way.',
-    limit: 3000, points: 4,
+    limit: 3300, points: 4,
   },
   {
     id: 'arms-first', chapter: 3, name: 'Arms First', sport: 'swim', organs: ['brain', 'armL', 'armR', ...LEGS], valves: ['arms', 'legs'], slots: 1,
