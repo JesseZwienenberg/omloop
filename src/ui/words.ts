@@ -57,7 +57,7 @@ export function vesselName(d: Design, index: number, places: OrganPlace[], net: 
   const names = pairs([...found], places);
   if (!names.length) return artery ? 'this artery' : 'this vein';
   const what = names.length > 2 ? `${names.slice(0, 2).join(', ')} and more` : list(names);
-  return artery ? (found.size > 1 ? `the shared trunk to ${what}` : `the artery to ${what}`) : found.size > 1 ? `the shared way back from ${what}` : `the way back from ${what}`;
+  return artery ? (found.size > 1 ? `the shared vessel to ${what}` : `the artery to ${what}`) : found.size > 1 ? `the shared way back from ${what}` : `the way back from ${what}`;
 }
 
 export function sentence(g: Diagnosis, d: Design, places: OrganPlace[], net: Net): string {

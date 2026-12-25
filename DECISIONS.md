@@ -50,7 +50,9 @@ Choices made while building, and why. The physics of the brief is implemented as
 - “Fast enough” is not a guess. The lesson runs the real event with the network in the background.
 - Controls appear when they are explained: the blood bar in level 3, phases, lenses and vitals in level 4.
 - Levels 3 and 4 start with the network of the level before, so they are about one new idea instead of redrawing.
-- The lesson ends when the level is done. The menu can skip it or bring it back.
+- The lesson ends when the level is done with it. Levels finished before there were lessons still get theirs, until level 4
+  is done. The menu can skip a lesson or bring it back.
+- While a lesson asks for another width, the sheet shows what the change does: each leg and the finish time, before and now.
 
 ## Modes
 
@@ -62,5 +64,7 @@ Choices made while building, and why. The physics of the brief is implemented as
 ## Tech
 
 - Saves are versioned JSON in `localStorage`, written shortly after each change and when the app is hidden.
+- An open game moves to a new version by itself. The download runs in the background; the game restarts only on the title
+  screen or between two levels, never inside a level, and goes on in the level that was opened.
 - The service worker is a small hand-written file; the build fills in the file list and a content hash.
 - Quality has four steps. When frames stay slow for a while, resolution and the number of blood cells drop one step.

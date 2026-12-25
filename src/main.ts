@@ -4,20 +4,25 @@ import { Store } from './game/save';
 import { setPalette } from './render/palette';
 import { Scene } from './render/scene';
 import { App } from './ui/app';
-import { home } from './ui/screens';
+import { levelById } from './content/levels';
+import { home, openLevel } from './ui/screens';
+import { Update } from './ui/update';
 
 async function start(): Promise<void> {
+  const update = new Update();
   const store = new Store();
   const scene = new Scene();
   const sound = new Sound();
   await Promise.all([scene.init(document.getElementById('stage')!), document.fonts.load('700 20px Anybody'), document.fonts.load('500 16px Mona')]);
-  const app = new App(scene, sound, store, document.getElementById('ui')!);
+  const app = new App(scene, sound, store, document.getElementById('ui')!, update);
   app.applySettings(setPalette);
   addEventListener('pointerdown', () => sound.wake(), { capture: true });
   app.open(home(app));
+  const level = levelById(update.resume() ?? '');
+  if (level) openLevel(app, level);
   document.getElementById('boot')?.remove();
   if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { omloop: app });
-  if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  if ('serviceWorker' in navigator && import.meta.env.PROD) update.watch('./sw.js');
 }
 
 start().catch((e: unknown) => {

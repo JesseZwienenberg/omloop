@@ -84,7 +84,7 @@ export class Play implements Screen {
   /** The player's own network while a lesson shows another one. */
   private kept: Design | null = null;
   /** The vessel whose size sheet is open, and whether the lesson asked for it. */
-  private sizing: { id: string; asked: boolean } | null = null;
+  private sizing: { id: string; asked: boolean; sat: number[]; time: number | null } | null = null;
 
   constructor(private readonly app: App, readonly c: Challenge) {
     const { scene, store } = app;
@@ -479,7 +479,7 @@ export class Play implements Screen {
     const { scene, sound } = this.app;
     const at = (): number => this.design.vessels.findIndex((v) => v.id === id);
     if (at() < 0) return;
-    this.sizing = { id, asked: this.lesson ? this.pointer().spot === id : false };
+    this.sizing = { id, asked: this.lesson ? this.pointer().spot === id : false, sat: this.snap.organs.map((o) => o.sat), time: this.forecast?.time ?? null };
     scene.selected = id;
     scene.selectedNode = null;
     scene.spot = null;
@@ -510,7 +510,7 @@ export class Play implements Screen {
     paint();
     this.open(h('div.sheet', { id: 'vessel' }, this.lesson ? this.sayEl : null,
       h('div.head', h('div', h('h2', v.kind === 'a' ? 'Artery' : 'Vein'), name),
-        button('Delete', () => {
+        this.sizing.asked ? null : button('Delete', () => {
           this.editor.remove(id);
           sound.drop();
           this.sheet?.();
@@ -710,7 +710,8 @@ export class Play implements Screen {
   private lessonNow(): Lesson | null {
     const { mode, level } = this.c;
     if (mode !== 'campaign') return null;
-    return this.slot.guide ?? !this.slot.done ? LESSONS[level.id] ?? null : null;
+    const past = !!this.app.store.data.levels['long-walk']?.done;
+    return this.slot.guide ?? !(this.slot.taught || (this.slot.done && past)) ? LESSONS[level.id] ?? null : null;
   }
   private situation(): Situation {
     const reach = connected(this.net);
@@ -752,9 +753,9 @@ export class Play implements Screen {
     };
     if (this.sizing) {
       const still = this.sizing.asked && aim.spot === this.sizing.id;
-      if (still) card(step.id.startsWith('thin') ? 'Drag to the left, to 2' : step.id === 'tune' ? 'One size at a time' : 'Drag to the right, to 7', 'The vessel changes while you drag. Look at the numbers in the body.');
-      else if (this.sizing.asked) card('That is good', 'Tap the check mark to go on.');
-      else card('Vessel size', 'Drag to make this vessel narrower or wider. Tap the check mark when you are done.');
+      if (still) card(step.id.startsWith('thin') ? 'Drag to the left, to 2' : step.id === 'tune' ? 'One size at a time' : 'Drag to the right, to 7', step.id.startsWith('thin') ? 'A thin vessel holds less blood, so more is left for the rest. Below you see what your change does.' : 'Below you see what your change does.', this.effect());
+      else if (this.sizing.asked) card('That is good', 'Tap the check mark to go on.', this.effect());
+      else card('Vessel size', 'Drag to make this vessel narrower or wider. Tap the check mark when you are done.', this.effect());
     } else if (this.kept) {
       const d = step.demo!;
       card(d.title, d.text, button(d.back, () => { sound.tap(); this.endDemo(); next(); }, { cls: 'solid', id: 'coach-next' }));
@@ -771,6 +772,16 @@ export class Play implements Screen {
     start?.classList.toggle('soft', aim.ui !== 'start');
     this.base.querySelector('#done')?.classList.toggle('nudge', !!this.sizing?.asked && aim.spot !== this.sizing.id);
     this.bloodEl.classList.toggle('nudge', aim.ui === 'blood' || !!this.kept);
+  }
+  /** What this change of width does, in numbers: before and now. */
+  private effect(): HTMLElement | null {
+    const was = this.sizing;
+    if (!was) return null;
+    const row = (name: string, a: string, b: string): HTMLElement => h('div', h('span', name), h('em', a), icon('to'), h('strong', b));
+    const min = (t: number): string => `${Math.max(1, Math.round(t / 60))} min`;
+    const now = this.snap.organs;
+    const legs = this.places.flatMap((p, i) => (p.kind === 'leg' ? [row(p.short, pct(was.sat[i]!), pct(now[i]!.sat))] : []));
+    return h('div.effect', ...legs, was.time !== null && this.forecast ? row('Finish', min(was.time), min(this.forecast.time)) : null);
   }
   private startDemo(d: NonNullable<Step['demo']>): void {
     this.kept = cloneDesign(this.design);
@@ -1093,6 +1104,7 @@ export class Play implements Screen {
       if (!this.slot.done && this.c.mode === 'campaign') store.data.points += this.c.level.points;
       this.slot.done = true;
       this.slot.seen = true;
+      if (this.lesson) this.slot.taught = true;
       delete this.slot.guide;
       this.ghost = this.slot.attempts.filter((a) => a.trace && a.trained === trained).reduce((a, b) => (b.time < a.time ? b : a), attempt);
       sound.win(Math.max(...AIMS.map((a) => medal(this.c.targets, a, attempt![a]))));
