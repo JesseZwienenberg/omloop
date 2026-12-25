@@ -21,6 +21,7 @@ const bar = (app: App, title: string, ...right: (Node | null)[]): HTMLElement =>
   h('div.bar', button(null, () => app.back(), { icon: 'back', cls: 'round', title: 'Back', id: 'back' }), h('h1.grow', title), ...right);
 const cover = (app: App, title: string, body: HTMLElement[], ...right: (Node | null)[]): HTMLElement => {
   app.scene.dim = 0.25;
+  app.scene.bare = true;
   return h('div.screen.cover', bar(app, title, ...right), h('div.scroll.col', ...body));
 };
 
@@ -59,7 +60,8 @@ export const home = (app: App): Factory => () => {
   scene.running = true;
   scene.speed = 0.8;
   scene.effort = 0.35;
-  scene.dim = 0.85;
+  scene.dim = 1;
+  scene.bare = true;
   scene.lens = 'flow';
   scene.spot = null;
   scene.beckon.clear();

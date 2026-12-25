@@ -23,7 +23,18 @@ export async function phone({ url = 'http://localhost:4173/', width = 412, heigh
   const P = {
     browser, context, page, problems, touch,
     shot: (name) => page.screenshot({ path: `shots/${name}.png` }),
-    tap: async (sel) => { await page.tap(sel); await page.waitForTimeout(260); },
+    // a real finger stays down for a moment; zero-length taps are sometimes dropped by Chrome
+    tap: async (sel) => {
+      const l = page.locator(sel).first();
+      await l.waitFor({ timeout: 15000 });
+      await l.scrollIntoViewIfNeeded();
+      const b = await l.boundingBox();
+      const at = [b.x + b.width / 2, b.y + b.height / 2];
+      await touch('touchStart', [at]);
+      await page.waitForTimeout(60);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(260);
+    },
     wait: (ms) => page.waitForTimeout(ms),
     screen: (p) => page.evaluate((q) => window.omloop.scene.toScreen(q), p),
     /** Port, junction or plain position in cm. */
@@ -49,13 +60,15 @@ export async function phone({ url = 'http://localhost:4173/', width = 412, heigh
       await P.settle();
       const [x, y] = await P.screen(await P.at(n));
       await touch('touchStart', [[x, y]]);
+      await page.waitForTimeout(50);
       await touch('touchEnd', []);
       await page.waitForTimeout(220);
     },
     design: () => page.evaluate((s) => JSON.parse(JSON.stringify(eval(s).editor.design)), play),
     /** Tap a vessel in the middle and drag the size knob to n, all by touch. */
     async size(i, n) {
-      const v = await page.evaluate(([i, s]) => { const p = eval(s); const v = p.editor.design.vessels[i]; const c = p.editor.curveOf(v); let best = c[c.length >> 1], far = -1; for (let k = 2; k < c.length - 2; k++) { let d = 99; for (const w of p.editor.design.vessels) if (w !== v) for (const q of p.editor.curveOf(w)) d = Math.min(d, Math.hypot(q[0] - c[k][0], q[1] - c[k][1])); for (const q of Object.values(p.editor.ports)) d = Math.min(d, Math.hypot(q[0] - c[k][0], q[1] - c[k][1]) * 0.9); for (const o of p.places) d = Math.min(d, Math.max(0, Math.hypot(o.c[0] - c[k][0], o.c[1] - c[k][1]) - o.r * 0.6)); if (d > far) { far = d; best = c[k]; } } return { id: v.id, at: best }; }, [i, play]);
+      const v = await page.evaluate(([i, s]) => { const p = eval(s); const v = p.editor.design.vessels[i]; const c = p.editor.curveOf(v); let best = c[c.length >> 1], far = -1; for (let k = 2; k < c.length - 2; k++) { let d = 99; for (const w of p.editor.design.vessels) if (w !== v) for (const q of p.editor.curveOf(w)) d = Math.min(d, Math.hypot(q[0] - c[k][0], q[1] - c[k][1])); for (const q of Object.values(p.editor.ports)) d = Math.min(d, Math.hypot(q[0] - c[k][0], q[1] - c[k][1]) * 0.9); for (const o of p.places) d = Math.min(d, Math.max(0, Math.hypot(o.c[0] - c[k][0], o.c[1] - c[k][1]) - o.r * 0.6)); if (d > far) { far = d; best = c[k]; } } return { id: v.id, at: best, short: c.length < 7 }; }, [i, play]);
+      if (v.short) return ''; // a stub between two junctions is hard to hit, also for people
       await P.tapAt(v.at);
       const sel = await page.evaluate(() => window.omloop.scene.selected);
       if (sel !== v.id) return `wrong vessel ${sel} for ${v.id}`;

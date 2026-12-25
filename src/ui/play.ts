@@ -91,10 +91,12 @@ export class Play implements Screen {
 
     scene.running = false;
     scene.dim = 1;
+    scene.bare = false;
     scene.spot = scene.selected = scene.selectedNode = null;
     scene.setAthlete(c.level.sport, c.level.organs);
     this.el = h('div.screen.pass', { style: 'padding:0' }, this.labels, this.top, this.base);
-    this.base.style.cssText = 'margin-top:auto;display:flex;flex-direction:column';
+    this.base.style.cssText = 'margin-top:auto;display:flex;flex-direction:column;position:relative;z-index:2';
+    this.top.style.cssText = 'position:relative;z-index:2';
     for (const p of this.places) {
       const num = document.createTextNode('');
       const small = h('small');
@@ -207,6 +209,7 @@ export class Play implements Screen {
     this.diag = diagnose(this.net, this.cond, this.valves, this.long, ranked);
     if (this.told) this.point();
     this.drawSay();
+    if (!this.sheet) this.layout(true);
   }
   private get valves(): Task['valves'] {
     return this.task.valves;
@@ -538,7 +541,7 @@ export class Play implements Screen {
       h('div.key',
         h('span', h('i.fixed'), 'Body ', h('em', l(b.fixed))),
         h('span', { style: over ? 'color:var(--gold)' : '' }, h('i.ves'), 'Vessels ', h('em', s.vesselVolume.toFixed(2))), h('span', h('i.beds'), 'Organs ', h('em', s.bedVolume.toFixed(2))),
-        h('span', h('i.free'), 'Pressure ', h('em', `${s.free.toFixed(2)} L`))));
+        h('span', h('i.free'), 'Pressure ', h('em', s.free.toFixed(2)))));
   }
 
   private readonly sayEl = h('div');
@@ -555,7 +558,7 @@ export class Play implements Screen {
     }));
   }
   private legend(): HTMLElement | null {
-    const t: Record<Lens, [string, string] | null> = { flow: null, pressure: ['0', '150 mmHg'], oxygen: ['spent', 'fresh'], heat: ['cool', 'hot'] };
+    const t: Record<Lens, [string, string] | null> = { flow: null, pressure: ['Pressure at the inlet  0', '150 mmHg'], oxygen: ['Oxygen on arrival  spent', 'fresh'], heat: ['Heat in kJ/min  cool', 'hot'] };
     const x = t[this.lens];
     return x ? h('div.legend', h('span', x[0]), h('i', { style: `background:${gradient(this.lens)}` }), h('span', x[1])) : null;
   }
@@ -996,7 +999,7 @@ export class Play implements Screen {
     const slow = r.finished && r.time > this.task.limit;
     const title = r.fail ? FAIL[r.fail].title : r.completed ? (this.isRecord(L) ? 'New best' : 'Finished') : slow ? 'Too slow' : 'Finished, but not all goals';
     const why = sentence(L.diag, this.design, this.places, run.net);
-    const line = r.fail ? (r.fail === 'pressure' && L.diag.cause === 'too-open' ? why : `${FAIL[r.fail].line} ${why}`) : r.completed ? (this.c.level.learned && this.slot.attempts.length <= 1 ? this.c.level.learned : L.diag.cause === 'fine' ? 'Nothing held you back.' : why) : slow ? `${clock(r.time)}, and the limit is ${clock(this.task.limit)}. ${why}` : 'The clock was fine.';
+    const line = r.fail ? (r.fail === 'pressure' && L.diag.cause === 'too-open' ? why : `${FAIL[r.fail].line} ${why}`) : r.completed ? (this.c.level.learned && this.slot.attempts.length <= 1 ? this.c.level.learned : L.diag.cause === 'fine' ? 'Nothing held you back.' : why) : slow ? `${clock(r.time)}, and the limit is ${clock(this.task.limit)}. ${why}` : this.c.level.goals.map((g, i) => (r.goals[i]! < g.min ? `${GROUP_NAME[g.organ as 'gut'] ?? 'One organ'} got ${Math.floor(r.goals[i]! * 100)}% of its need on average, and this event asks for ${Math.round(g.min * 100)}%.` : '')).join(' ');
     const score = (a: Aim): HTMLElement => {
       const m = medal(this.c.targets, a, r[a]);
       const was = L.before[a];
@@ -1143,9 +1146,10 @@ export class Play implements Screen {
           text = this.mode === 'edit' ? '' : '0%';
           cls += this.mode === 'edit' ? '' : ' fail';
         } else cls += st === 'ok' ? '' : ` ${st}`;
-        if (this.lens === 'pressure') small = `${s!.np[this.net.oIn[i]!]!.toFixed(0)} mmHg`;
-        else if (this.lens === 'oxygen') small = o.flow > 0.005 ? `${((o.o2in / this.task.body.o2) * 100).toFixed(0)}% fresh` : '';
-        else if (this.lens === 'heat') small = p.kind === 'skin' ? `−${(s!.heatOut / Math.max(1, this.places.filter((q) => q.kind === 'skin').length)).toFixed(0)} kJ` : `+${(o.uptake * 16).toFixed(0)} kJ`;
+        // a lens swaps the number for its own; the ring keeps showing the need
+        if (o.flow > 0.005 && this.lens === 'pressure') text = s!.np[this.net.oIn[i]!]!.toFixed(0);
+        else if (o.flow > 0.005 && this.lens === 'oxygen') text = `${((o.o2in / this.task.body.o2) * 100).toFixed(0)}%`;
+        else if (o.flow > 0.005 && this.lens === 'heat') text = p.kind === 'skin' ? `−${(s!.heatOut / Math.max(1, this.places.filter((q, k) => q.kind === 'skin' && s!.organs[k]!.flow > 0.005).length)).toFixed(0)}` : `+${(o.uptake * 16).toFixed(0)}`;
         else if (roomy && o.flow > 0.005) small = `${o.flow.toFixed(1)} L`;
       }
       const fs = Math.round(Math.min(26, Math.max(13, p.r * scene.cam.s * 0.46)));

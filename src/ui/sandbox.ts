@@ -100,5 +100,6 @@ export const sandbox = (app: App): Factory => () => {
   };
   draw();
   app.scene.dim = 0.25;
+  app.scene.bare = true;
   return { el: h('div.screen.cover', h('div.bar', button(null, () => app.back(), { icon: 'back', cls: 'round', title: 'Back', id: 'back' }), h('h1.grow', 'Sandbox')), h('div.scroll', box)) };
 };

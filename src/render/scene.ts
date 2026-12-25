@@ -70,6 +70,8 @@ export class Scene {
   effort = 0;
   dim = 1;
   reduced = false;
+  /** Title screen: only the body and its blood, no gauges. */
+  bare = false;
   stroke: Stroke | null = null;
   selected: string | null = null;
   selectedNode: string | null = null;
@@ -568,8 +570,10 @@ export class Scene {
     const from: Pt = r.sensor === 'pressure' ? AORTA : r.sensor === 'heart' ? [0, 40] : r.sensor === 'lactate' ? CAVA : r.sensor === 'temp' ? [0, 30]
       : r.sensor === 'phase' ? [0, 12] : this.places.find((p) => p.kind === (r.organ ?? 'brain'))?.c ?? [0, 12];
     const to = g.i;
-    const mid: Pt = [(from[0] + to[0]) / 2 * 0.4 + 0.5, (from[1] + to[1]) / 2];
-    return curve([from, mid, to], 2);
+    // nerves swing out to the side, so they never hide under the vessels along the spine
+    const side = Math.sign(from[0] + to[0]) || 1;
+    const far = Math.min(13, 5 + dist(from, to) * 0.12);
+    return curve([from, [from[0] * 0.6 + to[0] * 0.4 + side * far, from[1] * 0.6 + to[1] * 0.4], [from[0] * 0.25 + to[0] * 0.75 + side * far * 0.8, from[1] * 0.25 + to[1] * 0.75], to], 2);
   }
   private drawNerves(): void {
     this.rules.forEach((r, i) => {
@@ -578,7 +582,7 @@ export class Scene {
       const on = this.ruleOn[i] ?? false;
       for (const g of targets) {
         const f = flat(this.nervePath(r, g));
-        this.tube(this.warpAll(f), f.length / 2, 1, on ? 0.42 : 0.24, () => pal.GOLD, on ? 0.95 : 0.5, on ? 0.7 : 0.1, 0.2, 0);
+        this.tube(this.warpAll(f), f.length / 2, 1, on ? 0.6 : 0.34, () => pal.GOLD, on ? 1 : 0.7, on ? 0.9 : 0.2, 0.25, 0);
         if (on)
           for (let k = 0; k < 3; k++) {
             const t = (this.time * 1.3 + k / 3) % 1;
@@ -666,6 +670,7 @@ export class Scene {
 
   private drawGlyphs(px: number): void {
     const { snap, glyphs: g } = this;
+    if (this.bare) return;
     this.places.forEach((p, i) => {
       const o = snap?.organs[i];
       this.warp.at(p.c[0], p.c[1]);

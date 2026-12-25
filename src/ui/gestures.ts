@@ -84,6 +84,8 @@ export function gestures(el: HTMLElement, scene: Scene, h: Handlers): () => void
     scene.panZoom(0, 0, Math.exp(-e.deltaY * 0.0014), e.clientX - r.left, e.clientY - r.top);
   };
   const menu = (e: Event): void => e.preventDefault();
+  const still = (e: TouchEvent): void => e.preventDefault();
+  el.addEventListener('touchstart', still, { passive: false });
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
@@ -92,6 +94,7 @@ export function gestures(el: HTMLElement, scene: Scene, h: Handlers): () => void
   el.addEventListener('contextmenu', menu);
   return () => {
     clearTimeout(timer);
+    el.removeEventListener('touchstart', still);
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

@@ -79,6 +79,11 @@ export function button(label: Child, onclick: () => void, opts: { icon?: IconNam
     type: 'button', class: opts.cls ?? '', 'aria-label': opts.title, id: opts.id, disabled: opts.disabled, onclick,
   }, opts.icon ? icon(opts.icon) : null, label ? h('span', label) : null);
 }
+/**
+ * After a quick swipe Chrome treats the next tap as "stop the fling" and drops its click. Places
+ * that handle dragging themselves opt out, so the button you press right after always works.
+ */
+export const noFling = (el: HTMLElement): void => el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 export const clock = (s: number): string => {
   const m = Math.floor(Math.round(s) / 60);
   const r = Math.round(s) % 60;

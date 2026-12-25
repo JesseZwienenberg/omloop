@@ -10,7 +10,8 @@ const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 
 const width = Number(process.argv.find((a) => a.startsWith('--w='))?.slice(4) ?? 412);
 const height = width === 360 ? 740 : 915;
 const only = process.argv.filter((a) => /^\d+$/.test(a)).map(Number);
-const want = (n) => !only.length || only.includes(n);
+const justApp = process.argv.includes('app');
+const want = (n) => (justApp ? false : !only.length || only.includes(n));
 const tag = width === 412 ? '' : `-${width}`;
 
 const answer = async (P, yes) => { if (await P.page.locator('#return-yes').count()) await P.tap(yes ? '#return-yes' : '#return-no'); };
@@ -108,7 +109,8 @@ if (want(11)) {
   await BRAIN(P);
   await P.draw([-0.6, 89], 'gut.i');
   await answer(P, true);
-  await setSizes(P, (s) => (/brain/.test(s) ? 1 : /gut/.test(s) ? 5 : /^A|V/.test(s) ? 8 : 7));
+  await setSizes(P, (s) => (/brain/.test(s) ? 1 : /gut/.test(s) ? 5 : /^A|V/.test(s) ? 7 : 6));
+  await P.shot('l11-drawn' + tag);
   await P.tap('#reflexes');
   await P.tap('#add-rule');
   await P.shot('l11-rule' + tag);
@@ -161,7 +163,7 @@ if (want(21)) {
   await answer(P, false);
   await P.draw('liver.o', [-13, 61], 'V');
   await P.shot('l21-drawn' + tag);
-  await setSizes(P, (s, v) => (/brain|liver/.test(s) ? 1 : /cor|torso/.test(s) ? 2 : /arm/.test(s) ? 4 : /skin/.test(s) ? 4 : /^A|V/.test(s) ? 8 : /leg/.test(s) ? 6 : v.kind === 'a' ? 7 : 5));
+  await setSizes(P, (s, v) => (/brain|liver/.test(s) ? 1 : /cor|torso/.test(s) ? 2 : /arm/.test(s) ? 4 : /skin/.test(s) ? 4 : /^A|V/.test(s) ? 7 : /leg/.test(s) ? 6 : v.kind === 'a' ? 6 : 5));
   await P.tap('#valves');
   await P.shot('l21-valves' + tag);
   await P.tap('#valve-sheet .head button');
@@ -175,6 +177,128 @@ if (want(21)) {
   check('finished', await P.page.locator('#result').getAttribute('data-done') === 'true', await P.page.locator('#result').textContent());
   await P.shot('l21-result' + tag);
   check('no console errors', !P.problems.length, P.problems.join(' | '));
+  await P.close();
+}
+if (!only.length || justApp) {
+  console.log('The app around the game');
+  const P = await phone({ width, height, sw: true, save: { ...saveUpTo(12), points: 6 } });
+  const { page } = P;
+  const back = async () => { await page.evaluate(() => history.back()); await P.wait(450); };
+  await page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then((r) => !!r.active), null, { timeout: 20000 });
+  await P.wait(1200);
+
+  // training: buy, use, and see it counted
+  await page.locator('.modes button', { hasText: 'Training' }).tap();
+  await page.locator('.card button', { hasText: '3 pts' }).first().tap();
+  await P.wait(200);
+  check('adaptation bought and active', await page.locator('.card.on').count() === 1);
+  await P.shot('training' + tag);
+  await back();
+  check('Android back returns to the title', await page.locator('#continue').count() === 1);
+
+  // endless: a wave, a perk, and the run survives a restart
+  await page.locator('.modes button', { hasText: 'Endless' }).tap();
+  await P.tap('#endless-new');
+  await P.tap('#endless-go');
+  await P.wait(700);
+  const w = await P.run();
+  check('endless wave 1 with the starter network', w.done, w.text);
+  await P.shot('endless-result' + tag);
+  await P.tap('#next');
+  await page.locator('[data-perk]').first().tap();
+  await P.wait(400);
+  check('wave 2 is ready', /Wave 2/.test(await page.locator('.card h2').first().textContent()));
+  await P.shot('endless' + tag);
+  await page.evaluate(() => window.omloop.store.flush());
+
+  // aeroplane mode: reload without any network
+  await P.context.setOffline(true);
+  await page.reload();
+  await page.waitForFunction(() => !!window.omloop, null, { timeout: 20000 }).catch(() => {});
+  check('starts in aeroplane mode', await page.locator('#continue').count() === 1);
+  await P.wait(500);
+  await page.locator('.modes button', { hasText: 'Endless' }).tap();
+  await P.wait(300);
+  check('the endless run is still there', /Wave 2/.test(await page.locator('.card h2').first().textContent()));
+  await P.tap('#back');
+
+  // daily, offline, generated and proven on the phone
+  await page.locator('.modes button', { hasText: 'Daily' }).tap();
+  await page.waitForSelector('#daily-go', { timeout: 60000 });
+  await P.shot('daily' + tag);
+  await P.tap('#daily-go');
+  await P.wait(600);
+  check('daily opens', await page.locator('#start').count() === 1);
+  await back();
+  await back();
+
+  // sandbox
+  await page.locator('.modes button', { hasText: 'Sandbox' }).tap();
+  await P.shot('sandbox' + tag);
+  await P.tap('#sandbox-go');
+  await P.wait(600);
+  const s = await P.run();
+  check('sandbox run ends with an answer', !!s.title, `${s.title} ${s.text}`);
+  await P.tap('#improve');
+
+  // pinch zoom, bend by holding, codes, undo
+  const z = await page.evaluate(() => window.omloop.scene.cam.s);
+  await P.settle();
+  await P.touch('touchStart', [[150, 400], [250, 400]]);
+  for (let i = 1; i <= 8; i++) await P.touch('touchMove', [[150 - i * 8, 400], [250 + i * 8, 400]]);
+  await P.touch('touchEnd', []);
+  await P.wait(150);
+  check('two fingers zoom', await page.evaluate(() => window.omloop.scene.cam.s) > z * 1.5);
+  await page.evaluate(() => window.omloop.scene.fit(false));
+  const before = JSON.stringify((await P.design()).nodes);
+  const node = Object.values((await P.design()).nodes)[0];
+  const [nx, ny] = await P.screen(node);
+  await P.touch('touchStart', [[nx, ny]]);
+  await P.wait(450);
+  for (let i = 1; i <= 6; i++) await P.touch('touchMove', [[nx + i * 4, ny - i * 3]]);
+  await P.touch('touchEnd', []);
+  await P.wait(200);
+  check('hold and drag moves a junction', JSON.stringify((await P.design()).nodes) !== before);
+  if (await page.locator('.sheet .solid').count()) await P.tap('.sheet .solid');
+  await P.tap('#undo');
+  check('undo puts it back', JSON.stringify((await P.design()).nodes) === before);
+  await P.tap('#more');
+  await P.shot('menu' + tag);
+  await page.locator('.over button', { hasText: 'Copy code' }).tap();
+  await P.wait(200);
+  const code = await page.locator('textarea').inputValue();
+  await page.locator('.over button', { hasText: 'Clear' }).tap();
+  await P.wait(200);
+  check('clear empties the body', (await P.design()).vessels.length === 0);
+  await P.tap('#more');
+  await page.locator('textarea').fill(code);
+  await P.tap('#load-code');
+  check('code brings it back', (await P.design()).vessels.length > 5, code.slice(0, 24) + '…');
+  await back();
+  await back();
+
+  await page.locator('.modes button', { hasText: 'Codex' }).tap();
+  await P.wait(200);
+  check('codex cards opened by playing', await page.locator('.card .art').count() > 2);
+  await P.shot('codex' + tag);
+  await back();
+  await page.locator('.modes button', { hasText: 'Settings' }).tap();
+  for (const t of ['Colour-blind palette', 'Reduced motion', 'Larger text']) await page.locator('.switch', { hasText: t }).tap();
+  await P.wait(200);
+  await P.shot('settings' + tag);
+  const [dl] = await Promise.all([page.waitForEvent('download'), P.tap('#export')]);
+  const path = await dl.path();
+  await page.evaluate(() => { window.omloop.store.data.points = 77; });
+  await page.locator('input[type=file]').setInputFiles({ name: 's.json', mimeType: 'application/json', buffer: (await import('node:fs')).readFileSync(path) });
+  await P.wait(400);
+  check('export and import restore progress', await page.evaluate(() => window.omloop.store.data.points) === 3);
+  await back();
+  await P.tap('#campaign');
+  await P.shot('map' + tag);
+  await P.tap('#level-10');
+  await P.wait(900);
+  await P.shot('accessible' + tag);
+  check('no console errors', !P.problems.filter((x) => !/ERR_INTERNET_DISCONNECTED/.test(x)).length, P.problems.join(' | '));
   await P.close();
 }
 console.log(failed ? `${failed} check(s) failed` : 'All playtests passed');

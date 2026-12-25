@@ -2,7 +2,7 @@ import type { Attempt } from '../game/save';
 import { AIM_NAME, type Aim, type Targets } from '../game/medals';
 import type { Snap } from '../sim/types';
 import type { RunLog } from '../sim/run';
-import { clock } from './dom';
+import { clock, noFling } from './dom';
 
 export const show = (aim: Aim, v: number): string => (aim === 'time' ? clock(v) : aim === 'energy' ? `${v.toFixed(2)} kJ` : `${Math.round(v)} mL`);
 
@@ -67,6 +67,7 @@ export class Timeline {
       const r = this.el.getBoundingClientRect();
       this.set(Math.round(((e.clientX - r.left - 8) / (r.width - 16)) * (this.frames.length - 1)));
     };
+    noFling(this.el);
     this.el.addEventListener('pointerdown', (e) => {
       this.el.setPointerCapture(e.pointerId);
       go(e);

@@ -1,0 +1,53 @@
+# Decisions
+
+Choices made while building, and why. The physics of the brief is implemented as written; everything below is around it.
+
+## Simulation
+
+- **One solve, all flows.** The network is linear, so it is solved once for a pressure difference of 1 and scaled by `Pa − Pv`.
+  It is only solved again when a valve or muscle opening changes. The heart and `Va` are integrated implicitly.
+- **The steady state is exact.** The editor preview, the bottleneck finder, the diagnosis and the bot share one steady solver:
+  one linear solve, one bisection for pressure and one sweep from high to low pressure for oxygen, lactate and warmth.
+- **Slow stores never distort blood concentrations.** `timeScale` speeds up heat, fuel, lactate stores and distance only.
+- **Lactate** leaves a muscle in proportion to the flow through it, so poor flow raises the level inside the muscle.
+  60% of missing oxygen turns into lactate. Heart, liver, idle muscles and a small general clearance burn it.
+- **Fuel** is one tank for the whole body. The liver and gut slow its use down if they get blood.
+- **Power** covers up to half of missing oxygen anaerobically while the muscle is fresh. Pace never drops below 20%, so a weak network is slow, not stuck.
+- **Heat only counts when there is skin to lose it.** In events without skin organs the core stays constant. Otherwise every early level would secretly be about heat.
+- **Skin cools using core temperature**, as in the brief. The heat lens shows how warm the blood in each vessel is, for insight only.
+- The heart muscle's need follows heart rate and pressure and equals the brief's 0.10 L/min at 180 bpm and 100 mmHg.
+- `effort` maps to heart rate as `65 + 120 × effort^0.85`, with a 5 s lag unless a level says otherwise.
+
+## Levels
+
+- Bodies are about 180 cm tall and paths are shorter than in the golden test, so events ask for more than "hard running" and
+  many levels use a larger fixed volume than 2.6 L. The bar still adds up to 5.0 L. Only level data changed, never the physics.
+- Padel levels open the gut 2.6 times wider after a meal. Without that a reflex barely beats a fixed plan.
+- Some phases weigh muscle groups differently, for example legs in wall balls. Otherwise "choose" would have no right answer.
+- In random events the total work and rest are the same for every seed; only the split differs. That keeps scores comparable.
+- Levels with random rallies give the plan one setting for the whole event, so anticipation is impossible.
+- A level is complete when it is finished within its limit with its goal met. The run itself is never cut short for being slow.
+- Bronze for energy and vessels is simply finishing. Elite is the bot's best plus 1% (2% with chance).
+
+## Drawing and interface
+
+- Left and right are as seen on the screen.
+- Holding a vessel bends it; holding or selecting a junction moves it. A quick drag always draws, so nothing moves by accident.
+- Starting another line while the way back is suggested accepts the suggestion, unless you start at that outlet yourself.
+- Blood is the only saturated colour on the screen. Buttons and text are bone white, nerves are gold, trouble is amber and red with an icon.
+- Size numerals are set in a variable font that gets wider with the vessel.
+- In the pressure, oxygen and heat lenses the number in a ring belongs to the lens. The ring itself always shows the need.
+- The skin's ring shows the heat balance, because its oxygen need is close to nothing.
+
+## Modes
+
+- Endless starts with a ready-made network, limits total vessel volume and grows it by 35 mL per wave.
+- The daily generator runs the same hill climber on the phone in a worker. If the bot cannot win, the event gets 8% easier until it can.
+- Training has seven adaptations. Three can be active, four after the Swimming chapter. Any active one files the score under "Trained".
+- Endless opens after level 8, Daily after level 8, Training after level 4. Sandbox is always open.
+
+## Tech
+
+- Saves are versioned JSON in `localStorage`, written shortly after each change and when the app is hidden.
+- The service worker is a small hand-written file; the build fills in the file list and a content hash.
+- Quality has four steps. When frames stay slow for a while, resolution and the number of blood cells drop one step.

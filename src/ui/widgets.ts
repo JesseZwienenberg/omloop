@@ -1,5 +1,5 @@
 import { radiusOf } from '../render/scene';
-import { button, h, icon, svg } from './dom';
+import { button, h, icon, noFling, svg } from './dom';
 
 export function slider(label: string, value: number, o: { min: number; max: number; step: number; text: (v: number) => string; input: (v: number) => void; done?: () => void }): HTMLElement {
   const out = h('output', o.text(value));
@@ -61,6 +61,7 @@ export function sizer(size: number, input: (n: number) => void, done: () => void
       input(n);
     }
   };
+  noFling(el);
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
     at(e);

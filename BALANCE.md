@@ -12,7 +12,7 @@ Vessel sizes are listed in drawing order. Time is the event clock, energy is hea
 | # | Level | Limit | Fastest | Most efficient | Smallest |
 |---|---|---|---|---|---|
 | 1 | First Beat | 7:00 | 3:20 · `44` | 0.18 kJ · `11` | 45 mL · `11` |
-| 2 | Two Legs | 15:00 | 7:19 · `877778` | 1.24 kJ · `988889` | 231 mL · `544446` |
+| 2 | Two Legs | 16:00 | 7:19 · `877778` | 1.24 kJ · `988889` | 223 mL · `555445` |
 | 3 | Uphill | 15:00 | 8:49 · `866778` | 1.52 kJ · `977779` | 284 mL · `644447` |
 | 4 | The Long Walk | 25:00 | 16:49 · `8777781114` | 1.96 kJ · `9998894468` | 260 mL · `5334461111` |
 | 5 | Warm-Up | 14:20 | 10:37 · `87777821` | 1.80 kJ · `98888989` | 315 mL · `64455611` |
@@ -21,8 +21,8 @@ Vessel sizes are listed in drawing order. Time is the event clock, energy is hea
 | 8 | 5K | 45:00 | 22:06 · `8777781112212211` | 3.65 kJ · `999887755779114531` | 322 mL · `644551111445111111` |
 | 9 | Sprint | 8:40 | 6:59 · `977779111123` | 1.29 kJ · `999889317656` | 414 mL · `755557111111` |
 | 10 | After Lunch | 22:30 | 16:06 · `8666681143` | 2.40 kJ · `9886684177` | 383 mL · `6335571155` |
-| 11 | Rally | 20:50 | 15:01 · `8776681134` | 2.44 kJ · `8886691134` | 391 mL · `7445561154` |
-| 12 | Long Deuce | 31:40 | 24:27 · `877774444558112244` | 4.04 kJ · `877775566558113246` | 417 mL · `755551122446111144` |
+| 11 | Rally | 20:50 | 14:36 · `8667781143` | 2.31 kJ · `8777794165` | 406 mL · `7446651144` |
+| 12 | Long Deuce | 31:40 | 24:10 · `877774444558112244` | 3.95 kJ · `877885566558114367` | 430 mL · `655551133556111145` |
 | 13 | The Match | 55:00 | 45:12 · `877663344558113334` | 7.41 kJ · `877774444558113334` | 432 mL · `755441122447111144` |
 | 14 | Arms First | 24:10 | 15:23 · `75555611876678` | 3.13 kJ · `87766821968779` | 450 mL · `53344511554445` |
 | 15 | Cold Water | 58:20 | 30:07 · `76666552255711766668` | 5.21 kJ · `87777332255911977788` | 490 mL · `64444112255411551415` |
@@ -40,7 +40,7 @@ Best result of any network with a single size, using the best valves and rules f
 | # | Level | Time: uniform / gold | Energy: uniform / gold | Vessels: uniform / gold |
 |---|---|---|---|---|
 | 1 | First Beat | 3:20 / 4:04 | 0.18 / 0.22 | 45 / 62 |
-| 2 | Two Legs | 7:31 / 8:51 | 1.32 / 1.66 | 253 / 354 |
+| 2 | Two Legs | 7:31 / 9:03 | 1.32 / 1.69 | 244 / 348 |
 | 3 | Uphill | 9:02 / 9:00 | 1.55 / 1.55 | 345 / 344 |
 | 4 | The Long Walk | 17:15 / 17:12 | 2.90 / 2.55 | 405 / 404 |
 | 5 | Warm-Up | 11:43 / 11:22 | 2.32 / 2.06 | 527 / 503 |
@@ -49,8 +49,8 @@ Best result of any network with a single size, using the best valves and rules f
 | 8 | 5K | 29:05 / 26:41 | 6.24 / 5.02 | 786 / 462 |
 | 9 | Sprint | 8:25 / 7:20 | 1.72 / 1.45 | 923 / 543 |
 | 10 | After Lunch | fails / 17:24 | fails / 2.81 | fails / 466 |
-| 11 | Rally | fails / 16:12 | fails / 2.71 | fails / 451 |
-| 12 | Long Deuce | fails / 25:54 | fails / 4.41 | fails / 480 |
+| 11 | Rally | fails / 15:51 | fails / 2.65 | fails / 479 |
+| 12 | Long Deuce | fails / 25:41 | fails / 4.31 | fails / 503 |
 | 13 | The Match | fails / 47:10 | fails / 7.95 | fails / 477 |
 | 14 | Arms First | 17:31 / 17:09 | 3.35 / 3.34 | 637 / 618 |
 | 15 | Cold Water | 33:58 / 33:50 | 7.69 / 7.03 | 734 / 651 |
@@ -76,8 +76,8 @@ The bot optimises everything else, so this is the best anyone can do while ignor
 | 8 | 5K | all valves open | 3.9% slower |
 | 9 | Sprint | no blood to the liver | 2.8% slower |
 | 10 | After Lunch | all valves open all the time | 4.9% slower |
-| 11 | Rally | a fixed plan, no reflexes | 3.3% slower |
-| 12 | Long Deuce | a fixed plan, no reflexes | 2.9% slower |
+| 11 | Rally | a fixed plan, no reflexes | 4.4% slower |
+| 12 | Long Deuce | a fixed plan, no reflexes | 3.7% slower |
 | 13 | The Match | a fixed plan, no reflexes | 3.0% slower |
 | 14 | Arms First | one width everywhere, as for a runner | 13.2% slower |
 | 15 | Cold Water | skin open in the water | 4.5% slower |
@@ -95,7 +95,7 @@ Bronze is finishing within the limit. Elite is the bot's best plus 1% (2% where 
 | # | Level | Time S / G / E | Energy S / G / E (kJ) | Vessels S / G / E (mL) |
 |---|---|---|---|---|
 | 1 | First Beat | 5:21 / 4:04 / 3:22 | 0.3 / 0.22 / 0.18 | 90 / 62 / 46 |
-| 2 | Two Legs | 11:33 / 8:51 / 7:24 | 2.38 / 1.66 / 1.26 | 568 / 354 / 234 |
+| 2 | Two Legs | 12:06 / 9:03 / 7:24 | 2.45 / 1.69 / 1.26 | 565 / 348 / 226 |
 | 3 | Uphill | 12:14 / 9:00 / 8:55 | 2.52 / 1.55 / 1.54 | 526 / 344 / 288 |
 | 4 | The Long Walk | 21:20 / 17:12 / 17:00 | 3.56 / 2.55 / 1.98 | 693 / 404 / 263 |
 | 5 | Warm-Up | 12:40 / 11:22 / 10:44 | 2.52 / 2.06 / 1.82 | 830 / 503 / 319 |
@@ -104,8 +104,8 @@ Bronze is finishing within the limit. Elite is the bot's best plus 1% (2% where 
 | 8 | 5K | 34:42 / 26:41 / 22:20 | 7.41 / 5.02 / 3.69 | 706 / 462 / 326 |
 | 9 | Sprint | 7:55 / 7:20 / 7:04 | 1.73 / 1.45 / 1.31 | 769 / 543 / 418 |
 | 10 | After Lunch | 19:38 / 17:24 / 16:17 | 3.5 / 2.81 / 2.43 | 609 / 466 / 387 |
-| 11 | Rally | 18:14 / 16:12 / 15:20 | 3.18 / 2.71 / 2.49 | 555 / 451 / 399 |
-| 12 | Long Deuce | 28:26 / 25:54 / 24:57 | 5.07 / 4.41 / 4.12 | 590 / 480 / 426 |
+| 11 | Rally | 18:02 / 15:51 / 14:54 | 3.22 / 2.65 / 2.36 | 605 / 479 / 415 |
+| 12 | Long Deuce | 28:18 / 25:41 / 24:40 | 4.94 / 4.31 / 4.03 | 630 / 503 / 439 |
 | 13 | The Match | 50:36 / 47:10 / 46:07 | 8.9 / 7.95 / 7.56 | 555 / 477 / 441 |
 | 14 | Arms First | 20:13 / 17:09 / 15:33 | 4.86 / 3.34 / 3.17 | 910 / 618 / 455 |
 | 15 | Cold Water | 45:39 / 33:50 / 30:26 | 10.2 / 7.03 / 5.27 | 932 / 651 / 495 |
@@ -122,6 +122,6 @@ The fastest design, trained on 4 seeds, played on 20 seeds it has never seen.
 
 | # | Level | Completed | Fastest | Slowest |
 |---|---|---|---|---|
-| 11 | Rally | 20 / 20 | 14:59 | 15:12 |
-| 12 | Long Deuce | 20 / 20 | 24:17 | 24:38 |
+| 11 | Rally | 20 / 20 | 14:33 | 14:38 |
+| 12 | Long Deuce | 20 / 20 | 24:02 | 24:19 |
 | 13 | The Match | 20 / 20 | 44:55 | 45:46 |

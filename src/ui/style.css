@@ -84,7 +84,7 @@ h1 { font-size: 1.65em; } h2 { font-size: 1.2em; } h3 { font-size: 1em; }
 .blood .tube i { height: 100%; transition: width .16s; }
 .blood .fixed { background: #3b4661; } .blood .ves { background: var(--coral); } .blood .beds { background: var(--violet); } .blood .free { background: var(--bone); }
 .blood .free.low { background: repeating-linear-gradient(115deg, var(--alarm) 0 6px, #ffb3bb 6px 10px); }
-.blood .key { display: flex; justify-content: space-between; font-size: .8em; margin-top: 4px; color: var(--mute); white-space: nowrap; gap: 6px; }
+.blood .key { display: flex; justify-content: space-between; font-size: min(.8em, 3.45vw); margin-top: 4px; color: var(--mute); white-space: nowrap; gap: 6px; }
 .blood .key span { display: inline-flex; align-items: center; gap: 4px; } .blood .key em { font-style: normal; color: var(--bone); font-weight: 640; }
 .blood .key i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .blood .cap { position: relative; height: 0; } .blood .cap i { position: absolute; top: -20px; height: 24px; width: 3px; background: var(--gold); border-radius: 2px; }
@@ -106,6 +106,7 @@ h1 { font-size: 1.65em; } h2 { font-size: 1.2em; } h3 { font-size: 1em; }
 .lenses button.on { background: var(--bone); color: var(--ink); font-weight: 660; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: .8em; color: var(--mute); padding: 0 8px; }
 .legend i { flex: 1; height: 6px; border-radius: 3px; }
+.scroll .start { flex: none; }
 .start { min-height: 60px; border-radius: 30px; font: 760 1.15em/1 var(--wide); font-stretch: 118%; flex: 1.5; }
 .tool { min-height: 60px; border-radius: 30px; flex: 1; padding: 0 10px; font-size: .92em; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; padding: 0 2px; }
@@ -162,7 +163,7 @@ select option { background: var(--ink2); }
 
 /* result */
 .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.score { background: var(--ink3); border-radius: 22px; padding: 11px 8px 10px; text-align: center; position: relative; min-height: 112px; display: block; }
+.score { background: var(--ink3); border-radius: 22px; padding: 11px 8px 10px; text-align: center; position: relative; display: block; }
 .score span { color: var(--mute); font-size: .82em; display: block; font-weight: 500; } .score b { font: 740 1.32em/1.25 var(--wide); font-stretch: 82%; display: block; } .score em { font-style: normal; font-size: .8em; display: block; font-weight: 500; }
 .score .pip { width: 17px; height: 17px; display: inline-block; margin: 2px 0 0; }
 .better { color: var(--cool); }
@@ -186,6 +187,7 @@ textarea { width: 100%; background: var(--ink); color: var(--bone); border: 0; b
   .dock, .sheet, .home footer { width: 520px; align-self: center; } .hud { width: 620px; align-self: center; background: none; }
   .scroll { width: 620px; align-self: center; } .screen > .bar { width: 620px; align-self: center; } .home { align-items: center; }
 }
+.large .lenses button { font-size: .62em; } @media (max-width: 420px) { .large .tool .icon { display: none; } }
 @media (max-width: 374px) { :root:not(.large) { --fs: 15px; } .lenses button { min-width: 40px; } .hud { padding-left: 4px; padding-right: 4px; } }
 
 /* the play screen lets touches through to the body, only its controls catch them */
