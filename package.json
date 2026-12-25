@@ -1,0 +1,29 @@
+{
+  "name": "omloop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A strategy game about designing an athlete's bloodstream",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "test": "vitest run",
+    "bot": "tsx tools/bot.ts",
+    "icons": "node tools/icons.mjs",
+    "e2e": "node tools/playtest.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "pixi.js": "^8.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}
