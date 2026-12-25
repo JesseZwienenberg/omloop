@@ -257,7 +257,7 @@ export class Play implements Screen {
     }
     const from = this.editor.snapStart(p, this.reach());
     if (!from) {
-      if (!this.design.vessels.length) this.app.toast('Start on the glowing red port at the heart.');
+      if (!this.design.vessels.length) this.app.toast('Start on the glowing port at the heart.');
       return false;
     }
     if (this.sheet) this.sheet();
@@ -313,7 +313,9 @@ export class Play implements Screen {
     scene.loupeAt = null;
     if (this.drag) {
       this.drag = null;
+      if (!this.sheet) scene.selected = scene.selectedNode = null;
       this.compile();
+      if (!this.sheet) this.drawDock();
       return;
     }
     const s = this.stroke;
@@ -403,7 +405,7 @@ export class Play implements Screen {
       return;
     }
     const organ = this.places.findIndex((o) => Math.hypot(o.c[0] - p[0], o.c[1] - p[1]) < o.r * 0.75);
-    const g = organ >= 0 ? null : this.editor.snapStart(p, this.reach());
+    const g = organ >= 0 ? null : this.editor.snapTap(p, this.reach());
     if (this.sheet) this.sheet();
     if (g && g.type !== 'port') {
       sound.tap();
@@ -999,7 +1001,7 @@ export class Play implements Screen {
     const slow = r.finished && r.time > this.task.limit;
     const title = r.fail ? FAIL[r.fail].title : r.completed ? (this.isRecord(L) ? 'New best' : 'Finished') : slow ? 'Too slow' : 'Finished, but not all goals';
     const why = sentence(L.diag, this.design, this.places, run.net);
-    const line = r.fail ? (r.fail === 'pressure' && L.diag.cause === 'too-open' ? why : `${FAIL[r.fail].line} ${why}`) : r.completed ? (this.c.level.learned && this.slot.attempts.length <= 1 ? this.c.level.learned : L.diag.cause === 'fine' ? 'Nothing held you back.' : why) : slow ? `${clock(r.time)}, and the limit is ${clock(this.task.limit)}. ${why}` : this.c.level.goals.map((g, i) => (r.goals[i]! < g.min ? `${GROUP_NAME[g.organ as 'gut'] ?? 'One organ'} got ${Math.floor(r.goals[i]! * 100)}% of its need on average, and this event asks for ${Math.round(g.min * 100)}%.` : '')).join(' ');
+    const line = r.fail ? (r.fail === 'pressure' && L.diag.cause === 'too-open' ? why : `${FAIL[r.fail].line} ${why}`) : r.completed ? (this.c.level.learned && this.slot.attempts.length <= 1 ? this.c.level.learned : L.diag.cause === 'fine' ? 'Nothing held you back.' : `What cost you most: ${why.charAt(0).toLowerCase()}${why.slice(1)}`) : slow ? `${clock(r.time)}, and the limit is ${clock(this.task.limit)}. ${why}` : this.c.level.goals.map((g, i) => (r.goals[i]! < g.min ? `${GROUP_NAME[g.organ as 'gut'] ?? 'One organ'} got ${Math.floor(r.goals[i]! * 100)}% of its need on average, and this event asks for ${Math.round(g.min * 100)}%.` : '')).join(' ');
     const score = (a: Aim): HTMLElement => {
       const m = medal(this.c.targets, a, r[a]);
       const was = L.before[a];

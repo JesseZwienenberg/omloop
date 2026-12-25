@@ -59,9 +59,9 @@ const DRAFTS: Draft[] = [
   {
     id: 'first-beat', chapter: 0, name: 'First Beat', sport: 'walk', organs: ['legR'],
     ev: { timeScale: 12, phases: [phase('walk', 'Walk', 200, 0.5)] },
-    intro: 'Draw from the red port at the heart to the leg.',
+    intro: 'Draw from the glowing port at the heart to the leg.',
     learned: 'Blood goes out bright and comes back dark. Every road needs a way home.',
-    hint: 'Put your finger on the glowing red port and draw to the ring on the leg.',
+    hint: 'Put your finger on the glowing port and draw to the ring on the leg.',
     limit: 420,
   },
   {

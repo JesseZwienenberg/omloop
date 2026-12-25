@@ -98,6 +98,13 @@ export class Editor {
   snapStart(p: Pt, reach: number): Snap | null {
     return this.candidates(p, reach)[0]?.snap ?? null;
   }
+  /** What a tap means: vessels and junctions first, because a port has nothing to edit. */
+  snapTap(p: Pt, reach: number): Snap | null {
+    const all = this.candidates(p, reach);
+    const port = all.find((c) => c.snap.type === 'port');
+    if (port && dist(p, port.snap.at) < 2.6) return port.snap;
+    return (all.find((c) => c.snap.type !== 'port') ?? port)?.snap ?? null;
+  }
   /** Best place to end a stroke that started at `from`. Only valid targets attract the line. */
   snapEnd(from: Snap, p: Pt, reach: number, travelled: number): Snap | null {
     for (const c of this.candidates(p, reach)) {

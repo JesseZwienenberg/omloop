@@ -143,7 +143,7 @@ if (want(21)) {
   await P.draw('legL.o', [-21, 110], 'skinL.i');
   await P.draw('legR.o', [21, 110], 'skinR.i');
   await P.draw('skinL.o', [-14, 84], [-6, 76], 'V');
-  await P.draw('skinR.o', [14, 84], [0, 84], [-7, 77]);
+  await P.draw('skinR.o', [14, 84], [0, 85], [-9.5, 81.5]);
   await P.draw([-20.5, 111], [-11, 102], [-10, 83]);
   await P.draw([20.5, 111], [10, 102], [4, 85]);
   await BRAIN(P);
@@ -164,6 +164,7 @@ if (want(21)) {
   await P.draw('liver.o', [-13, 61], 'V');
   await P.shot('l21-drawn' + tag);
   await setSizes(P, (s, v) => (/brain|liver/.test(s) ? 1 : /cor|torso/.test(s) ? 2 : /arm/.test(s) ? 4 : /skin/.test(s) ? 4 : /^A|V/.test(s) ? 7 : /leg/.test(s) ? 6 : v.kind === 'a' ? 6 : 5));
+  if (process.env.DUMP) console.log(JSON.stringify((await P.design()).vessels.map((v) => `${v.a}>${v.b}=${v.size}`)), JSON.stringify((await P.design()).nodes));
   await P.tap('#valves');
   await P.shot('l21-valves' + tag);
   await P.tap('#valve-sheet .head button');
