@@ -1,3 +1,4 @@
+import 'pixi.js/unsafe-eval'; // also runs under a strict content security policy
 import { Application, Container, Graphics, Matrix, RenderTexture, Sprite } from 'pixi.js';
 import { anatomy, AORTA, CAVA, HEART, type OrganPlace } from '../content/anatomy';
 import { muscleOf } from '../sim/body';

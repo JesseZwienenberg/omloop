@@ -390,6 +390,11 @@ const settings = (app: App): Factory => () => {
     h('div.card', toggle('Suggest the way back when drawing', s.autoReturn, set('autoReturn'))),
     h('div.card', h('h3', 'Your progress'), h('p.mute.small', 'Saved on this phone only. Export a file before you switch phones or clear the browser.'),
       h('div.row', button('Export', () => {
+        if (window.self !== window.top) {
+          // embedded pages may not start downloads, so hand over the text instead
+          void navigator.clipboard?.writeText(store.exportText()).then(() => app.toast('Save copied. Paste it into a text file ending in .json.', 4000)).catch(() => app.toast('Copying was blocked here.'));
+          return;
+        }
         const a = h('a', { href: URL.createObjectURL(new Blob([store.exportText()], { type: 'application/json' })), download: `omloop-${today()}.json` });
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
