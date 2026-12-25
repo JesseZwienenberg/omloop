@@ -17,7 +17,7 @@ export interface Body {
 const both = (f: (s: 1 | -1, side: string) => Site[]): Site[] => [...f(-1, 'Left '), ...f(1, 'Right ')];
 
 export const HUMAN: Body = {
-  stock: 190, more: 62, hearts: [[0, 46]], stomach: [13, 65], view: [-41, 0, 82, 180],
+  stock: 215, more: 40, hearts: [[0, 46]], stomach: [11, 66], view: [-41, 0, 82, 180],
   first: ['thigh1', 'brain'],
   sites: [
     { id: 'brain', name: 'Brain', p: [0, 10], group: 'head', sweet: 0.5 },

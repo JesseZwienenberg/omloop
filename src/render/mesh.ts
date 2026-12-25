@@ -102,10 +102,10 @@ void main(){
   if (k < 0.5) {            // blood cell: bright centre, soft halo, pure light
     lit = exp(-r*r*7.0) + 0.55*exp(-r*r*30.0);
     finalColor = vec4(vCol.rgb*lit*vCol.a, lit*vCol.a*0.25); return;
-  } else if (k > 8.5) {     // tank: vK.z how full with air, vK.w how full with sugar in its own half, below 0 if it holds none
+  } else if (k > 8.5) {     // tank: vK.z how full with air, vK.w how full with sugar in its own half; -1 is only air, -2 only sugar
     float ball = 1.0 - smoothstep(0.80-aa,0.80+aa,r); float rim = (1.0 - smoothstep(0.98-aa,0.98+aa,r))*smoothstep(0.80-aa,0.80+aa,r);
-    float two = step(-0.5, vK.w); float right = two*step(0.0, vUV.x);
-    float full = mix(vK.z, vK.w, right);
+    float two = step(-0.5, vK.w); float right = max(two*step(0.0, vUV.x), step(vK.w, -1.5));
+    float full = mix(vK.z, vK.w, right*two);
     float top = 0.80 - 1.60*full + 0.035*sin(vUV.x*7.0 + uTime*3.0)*step(0.02,full)*step(full,0.98);
     float wet = smoothstep(top-aa, top+aa, vUV.y);
     vec3 dry = vec3(0.075,0.095,0.16);
