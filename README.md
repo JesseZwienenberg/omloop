@@ -41,7 +41,7 @@ The first time, `npm run e2e` needs a browser: `npx playwright install chromium`
 5. Open that address in Chrome on your Android phone. Open the menu (⋮), choose **Add to Home screen**, then **Install**.
 6. Start it once while online. From then on it also works in aeroplane mode.
 
-An update is another `git push`. The phone fetches it the next time you open the game online and uses it from the start after that.
+An update is another `git push`. The phone fetches it when you open the game online, and restarts into it on the title screen or between two levels.
 
 Progress lives on the phone. Use **Settings → Export** in the game before you clear Chrome's data or change phones.
 

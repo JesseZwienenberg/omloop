@@ -2,6 +2,7 @@ import type { Sound } from '../audio/sound';
 import type { Store } from '../game/save';
 import type { Scene } from '../render/scene';
 import { h } from './dom';
+import type { Update } from './update';
 
 export interface Screen {
   el: HTMLElement;
@@ -19,7 +20,8 @@ export class App {
   private toastTimer = 0;
   private toastEl: HTMLElement | null = null;
 
-  constructor(readonly scene: Scene, readonly sound: Sound, readonly store: Store, readonly root: HTMLElement) {
+  constructor(readonly scene: Scene, readonly sound: Sound, readonly store: Store, readonly root: HTMLElement, readonly update: Update) {
+    update.idle = () => this.renew();
     history.replaceState({ om: 0 }, '');
     history.pushState({ om: 1 }, '');
     addEventListener('popstate', () => {
@@ -33,6 +35,13 @@ export class App {
     this.toastEl = null;
     this.current = f();
     this.root.appendChild(this.current.el);
+    this.renew();
+  }
+  /** Restart in a new version when the title screen is showing: that is where a restart ends up anyway. */
+  renew(): void {
+    if (!this.update.ready || this.stack.length !== 1) return;
+    this.store.flush();
+    this.update.restart();
   }
   open(f: Factory): void {
     this.stack.push(f);

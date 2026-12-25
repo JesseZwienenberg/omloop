@@ -100,6 +100,14 @@ if (want(2)) {
   check('and asked for again', await stepId(Q) !== null);
   check('no console errors', !Q.problems.length, Q.problems.join(' | '));
   await Q.close();
+
+  // finished before there were lessons
+  const O = await phone({ width, height, save: { ...saveUpTo(3) } });
+  await O.tap('#campaign');
+  await O.tap('#level-2');
+  await O.wait(600);
+  check('a level finished long ago still gets its lesson', await stepId(O) === 'first-leg');
+  await O.close();
 }
 if (want(3)) {
   console.log('Level 3, fail on purpose first');
@@ -232,6 +240,41 @@ if (want(21)) {
   check('finished', await P.page.locator('#result').getAttribute('data-done') === 'true', await P.page.locator('#result').textContent());
   await P.shot('l21-result' + tag);
   check('no console errors', !P.problems.length, P.problems.join(' | '));
+  await P.close();
+}
+if (!only.length || justApp) {
+  console.log('A new version while the game is open');
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const P = await phone({ width, height, sw: true, save: saveUpTo(3) });
+  const { page } = P;
+  const old = readFileSync('dist/sw.js', 'utf8');
+  const deploy = async () => {
+    writeFileSync('dist/sw.js', readFileSync('dist/sw.js', 'utf8').replace(/'omloop-[^']*'/, `'omloop-${Date.now()}'`));
+    await page.evaluate(() => { window.before = true; return navigator.serviceWorker.getRegistration().then((r) => r.update()); }).catch(() => {});
+  };
+  const fresh = () => page.waitForFunction(() => !!window.omloop && !window.before, null, { timeout: 15000 }).then(() => true, () => false);
+  try {
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await P.wait(500);
+    check('the first visit does not restart', !(await page.evaluate(() => window.omloop.update.ready)));
+    await deploy();
+    check('restarts by itself on the title screen', await fresh());
+    await P.wait(700);
+    await P.tap('#campaign');
+    await P.tap('#level-2');
+    await P.wait(700);
+    await deploy();
+    await page.waitForFunction(() => window.omloop.update.ready, null, { timeout: 15000 });
+    await P.wait(700);
+    check('never restarts inside a level', await page.evaluate(() => window.before === true) && await page.locator('#start').count() === 1);
+    await page.evaluate(() => window.omloop.current.c.next());
+    check('restarts between two levels', await fresh());
+    await P.wait(900);
+    check('and goes on in the next level', /Uphill/.test(await page.locator('.title b').textContent()));
+    check('with progress kept', await page.evaluate(() => window.omloop.store.data.levels['two-legs'].done));
+  } finally {
+    writeFileSync('dist/sw.js', old);
+  }
   await P.close();
 }
 if (!only.length || justApp) {

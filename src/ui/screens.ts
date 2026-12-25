@@ -33,6 +33,11 @@ const activePerks = (app: App): string[] => app.store.data.loadout.filter((id) =
 // ------------------------------------------------------------------ campaign
 
 export function openLevel(app: App, l: Level, swap = false): void {
+  if (app.update.ready) {
+    app.store.flush();
+    app.update.restart(l.id);
+    return;
+  }
   const c: Challenge = {
     key: l.id, mode: 'campaign', level: l, title: `${l.n}. ${l.name}`, targets: targetsOf(l.id), perks: activePerks(app),
     seed: (tries) => hashSeed(l.id) + tries,
