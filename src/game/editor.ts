@@ -1,6 +1,6 @@
 import type { Design, DVessel, Ports, VesselKind } from '../sim/design';
 import { cloneDesign, controls, emptyDesign, nodeAt, touching, vesselCurve } from '../sim/design';
-import { curve, dist, nearest, offset, pathLength, simplify, type Pt } from '../sim/geom';
+import { crossing, curve, dist, nearest, offset, pathLength, simplify, type Pt } from '../sim/geom';
 
 export type Snap =
   | { type: 'port'; name: string; at: Pt }
@@ -135,8 +135,10 @@ export class Editor {
     const v = d.vessels.find((x) => x.id === s.id)!;
     const line = this.curveOf(v);
     const total = pathLength(line);
-    if (s.s < 2.5) return v.a;
-    if (s.s > total - 2.5) return v.b;
+    // close to an end: use what is already there instead of leaving a stub
+    const near = Math.min(4, total * 0.3);
+    if (s.s < near) return v.a;
+    if (s.s > total - near) return v.b;
     const name = 'j' + d.next++;
     d.nodes[name] = s.at;
     const n = nearest(s.at, line);
@@ -279,11 +281,29 @@ export class Editor {
     const route = this.route(organ + '.i');
     if (!route) return null;
     const home = route.slice().reverse();
-    const side = Math.sign((start[0] - inlet[0]) * -(home[Math.min(6, home.length - 1)]![1] - inlet[1]) + (start[1] - inlet[1]) * (home[Math.min(6, home.length - 1)]![0] - inlet[0])) || 1;
     const cava = this.ports.V!;
     const from: Snap = { type: 'port', name: out, at: start };
-    const lines = [offset(home, -side * 5), offset(home, side * 5)].map((l) => this.trimReturn(l, start, cava));
-    const line = pathLength(lines[0]!) <= pathLength(lines[1]!) * 1.15 ? lines[0]! : lines[1]!;
+    const mid: Pt = [(start[0] + inlet[0]) / 2, (start[1] + inlet[1]) / 2];
+    const reach = dist(start, inlet) / 2;
+    const away: Pt = [(start[0] - mid[0]) / reach, (start[1] - mid[1]) / reach];
+    const up = Math.sign(cava[1] - start[1]) || 1;
+    // candidates: beside the artery on either side, and free arcs on the outlet's own side
+    const lines = [-5, 5].map((o) => this.trimReturn(offset(home, o), start, cava));
+    for (const w of [3, 8]) {
+      const k = Math.min(1, Math.abs(cava[1] - start[1]) / 40);
+      lines.push(curve([start, [start[0] + away[0] * w * 0.6, start[1] + away[1] * 2 + up * 9 * k], [start[0] * 0.72 + cava[0] * 0.28 + away[0] * w * 0.4, start[1] + (cava[1] - start[1]) * 0.45], [cava[0] + Math.sign(start[0] - cava[0]) * 2, cava[1] - up * 11 * k], cava]));
+    }
+    // rather walk around organs and other vessels than across them
+    const rings = Object.keys(this.ports).filter((k) => k.endsWith('.i')).map((k) => [this.ports[k]!, this.ports[k.slice(0, -1) + 'o']!] as const);
+    const others = this.design.vessels.map((v) => this.curveOf(v));
+    const cost = (l: Pt[]): number => {
+      const c = curve(l, 3);
+      const over = c.slice(2).filter((q) => rings.some(([i, o]) => dist(q, [(i[0] + o[0]) / 2, (i[1] + o[1]) / 2]) < dist(i, o) * 0.44)).length;
+      let cross = 0;
+      for (const o of others) for (let i = 1; i < c.length; i++) for (let j = 1; j < o.length; j++) if (crossing(c[i - 1]!, c[i]!, o[j - 1]!, o[j]!)) cross++;
+      return pathLength(c) + 45 * over + 14 * cross;
+    };
+    const line = lines.reduce((p, q) => (cost(q) < cost(p) ? q : p));
     const feeder = this.design.vessels.find((v) => v.b === organ + '.i' || v.a === organ + '.i');
     const size = feeder?.size ?? this.lastSize;
     // join a vein that is already going home

@@ -1,5 +1,7 @@
 import { Buffer, BufferUsage, Geometry, Mesh, Shader, GlProgram, UniformGroup } from 'pixi.js';
 
+export const VERT_ES = '#version 300 es\nprecision highp float;\n';
+export const FRAG_ES = '#version 300 es\nprecision highp float;\nout vec4 finalColor;\n';
 const VERT_HEAD = `
 in vec2 aPosition;
 uniform mat3 uProjectionMatrix;
@@ -32,7 +34,7 @@ export class Batch {
     );
     this.uniforms = new UniformGroup({ uTime: { value: 0, type: 'f32' }, uPx: { value: 0.3, type: 'f32' }, ...extra });
     const geometry = new Geometry({ attributes, indexBuffer: this.ibo, topology: 'triangle-list' });
-    const shader = new Shader({ glProgram: GlProgram.from({ vertex: VERT_HEAD + vertex, fragment }), resources: { u: this.uniforms } });
+    const shader = new Shader({ glProgram: GlProgram.from({ vertex: VERT_ES + VERT_HEAD + vertex, fragment: FRAG_ES + fragment }), resources: { u: this.uniforms } });
     this.mesh = new Mesh({ geometry, shader });
     this.mesh.cullable = false;
   }
@@ -64,16 +66,16 @@ export class Batch {
 
 /** Vessels as soft tubes: dark casing, shaded core and a glow that adds light. */
 export const ribbonBatch = (maxVerts: number): Batch =>
-  new Batch(12, maxVerts, { aPosition: [2, 0], aSide: [2, 2], aCol: [4, 4], aFx: [4, 8] }, `
-in vec2 aSide; in vec4 aCol; in vec4 aFx;
-out vec2 vSide; out vec4 vCol; out vec4 vFx;
-void main(){ gl_Position = place(aPosition); vSide=aSide; vCol=aCol; vFx=aFx; }`, `
-in vec2 vSide; in vec4 vCol; in vec4 vFx;
+  new Batch(13, maxVerts, { aPosition: [2, 0], aSide: [2, 2], aCol: [4, 4], aFx: [4, 8], aCap: [1, 12] }, `
+in vec2 aSide; in vec4 aCol; in vec4 aFx; in float aCap;
+out vec2 vSide; out vec4 vCol; out vec4 vFx; out float vCap;
+void main(){ gl_Position = place(aPosition); vSide=aSide; vCol=aCol; vFx=aFx; vCap=aCap; }`, `
+in vec2 vSide; in vec4 vCol; in vec4 vFx; in float vCap;
 uniform float uTime; uniform float uPx;
 void main(){
   // vSide.x: signed distance from the axis in cm, vSide.y: distance along in cm
   // vFx: radius, glow, casing, dash
-  float r = vFx.x; float d = abs(vSide.x); float aa = uPx;
+  float r = vFx.x; float d = length(vec2(vSide.x, vCap)); float aa = uPx;
   float core = 1.0 - smoothstep(r-aa, r+aa, d);
   float q = clamp(d/r,0.0,1.0);
   float shade = 0.42 + 0.58*sqrt(1.0-q*q*0.92);
@@ -104,12 +106,12 @@ void main(){
     finalColor = vec4(vCol.rgb*lit*vCol.a, lit*vCol.a*0.25); return;
   } else if (k < 1.5) {     // need ring: vK.z filled share, vK.w pulse
     float t = atan(vUV.x, -vUV.y)/(2.0*PI); t = t < 0.0 ? t+1.0 : t;
-    float w = 0.075 + 0.03*vK.w;
+    float w = 0.05 + 0.03*(1.0-vK.z) + 0.03*vK.w;
     float band = 1.0 - smoothstep(w-aa, w+aa, abs(r-0.86));
     float fill = 1.0 - smoothstep(vK.z-0.004, vK.z+0.004, t);
     float disc = (1.0 - smoothstep(0.86-aa,0.86+aa,r))*0.72;
-    float g = exp(-abs(r-0.86)*14.0)*(0.22+0.6*vK.w)*fill;
-    float br = band*(fill*0.95 + 0.16);
+    float g = exp(-abs(r-0.86)*14.0)*(0.10+0.6*vK.w)*fill;
+    float br = band*min(1.0, fill*0.8 + 0.18);
     a = max(disc, br);
     finalColor = vec4(vec3(0.02,0.03,0.055)*disc*(1.0-br) + vCol.rgb*br + vCol.rgb*g, a)*vCol.a; return;
   } else if (k < 2.5) {     // port: vK.z 0 = inlet (solid), 1 = outlet (open); vK.w = beckon
@@ -149,7 +151,7 @@ void main(){
   if (t < 0.5) {                       // muscle: spindle with fibres
     float w = 0.78*pow(max(0.0,cos(p.y*1.5)),0.75);
     float x = w > 0.01 ? p.x/w : 9.0;
-    h = (1.0-x*x)*smoothstep(1.02,0.85,abs(p.y));
+    h = min((1.0-x*x), 1.0)*(1.0-smoothstep(0.85,1.02,abs(p.y))) - 3.0*step(1.0,abs(p.y));
     float wob = sin(p.y*7.0 + uTime*(1.0+work*5.0) + seed)*0.03*work;
     ln = line(asin(clamp(x,-1.0,1.0))/3.1416 + wob, 6.0, 0.10)*0.8;
   } else if (t < 1.5) {                // brain: folded contours
@@ -181,6 +183,6 @@ void main(){
   float in_ = smoothstep(0.0,0.06,h);
   edge = in_*(1.0-smoothstep(0.06,0.26,h));
   float light = in_*(0.10+0.34*work) + edge*(0.35+0.4*work) + ln*in_*(0.22+0.5*work);
-  float halo = smoothstep(-1.3,0.1,h)*(1.0-in_)*0.10*work;
+  float halo = smoothstep(-0.9,0.1,h)*(1.0-in_)*0.10*work;
   finalColor = vec4(vCol.rgb*(light+halo)*vCol.a, in_*0.30*vCol.a);
 }`);

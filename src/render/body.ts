@@ -1,6 +1,7 @@
 import { Geometry, GlProgram, Mesh, MeshGeometry, RenderTexture, Shader, Texture, UniformGroup, type Renderer } from 'pixi.js';
 import { anatomy } from '../content/anatomy';
 import type { Sport } from '../sim/types';
+import { FRAG_ES, VERT_ES } from './mesh';
 import type { Warp } from './pose';
 
 /** The part of the world the scan covers, in cm. */
@@ -22,7 +23,7 @@ float height(vec2 p){
     vec4 A=uBoneA[i]; vec4 B=uBoneB[i];
     vec2 ab=B.xy-A.xy; float t=clamp(dot(p-A.xy,ab)/max(dot(ab,ab),0.001),0.0,1.0);
     float r=mix(A.z,B.z,t); float d=length(p-A.xy-ab*t);
-    m = smax(m, (r*r-d*d)/r, 3.4);
+    m = smax(m, (r*r-d*d)/r, 4.2);
   }
   return m;
 }
@@ -34,7 +35,7 @@ void main(){
   float z = sqrt(max(h,0.0));
   float slope = length(g);
   // contour lines every 1.15 cm of depth, thinner where the body is flat
-  float v = z*2.05; float fw = max(fwidth(v),0.001);
+  float v = z*2.7; float fw = max(fwidth(v),0.001);
   float f = abs(fract(v)-0.5);
   float lines = (1.0-smoothstep(0.0,fw*1.15,0.5-f));
   float major = (1.0-smoothstep(0.0,fw*1.7,0.5-abs(fract(v/3.0)-0.5)*1.0));
@@ -103,10 +104,10 @@ export class BodyView {
     });
     const shader = new Shader({
       glProgram: GlProgram.from({
-        vertex: `in vec2 aPosition; in vec2 aAt; out vec2 vPos;
+        vertex: VERT_ES + `in vec2 aPosition; in vec2 aAt; out vec2 vPos;
 uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform mat3 uTransformMatrix;
 void main(){ vPos=aAt; gl_Position=vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.0)).xy,0.0,1.0); }`,
-        fragment: FRAG,
+        fragment: FRAG_ES + FRAG,
       }),
       resources: {
         u: new UniformGroup({
@@ -121,7 +122,8 @@ void main(){ vPos=aAt; gl_Position=vec4((uProjectionMatrix*uWorldTransformMatrix
     this.renderer.render({ container: m, target: this.tex, clear: true });
     this.mesh.texture = this.tex;
     m.destroy();
-    old?.destroy(true);
+    // the mesh lets go of the old texture on the next frame
+    if (old) requestAnimationFrame(() => requestAnimationFrame(() => old.destroy(true)));
   }
 
   bend(warp: Warp): void {

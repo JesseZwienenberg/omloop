@@ -127,6 +127,7 @@ export class Run {
   readonly log: RunLog[] = [];
   readonly frames: Snap[] = [];
   private nextFrame = 0;
+  private readonly hasSkin: boolean;
   private readonly target: (number | undefined)[];
   private readonly live: Snap;
 
@@ -153,6 +154,7 @@ export class Run {
     this.core = body.startTemp;
     this.lac = body.startLactate;
     this.glycogen = body.glycogen;
+    this.hasSkin = organs.some((o) => o.kind === 'skin');
     this.ruleOn = opt.rules.map(() => false);
     this.target = new Array(6).fill(undefined);
     this.live = emptySnap(net);
@@ -177,6 +179,10 @@ export class Run {
       this.bedL[i] = this.lac;
       this.sat[i] = Math.min(1, o.sat);
       this.open[i] = o.open;
+      this.flowNow[i] = o.flow;
+      this.o2In[i] = o.o2in;
+      this.upNow[i] = o.uptake;
+      this.needNow[i] = o.need;
     }
     this.pa = s.pa;
     this.pv = s.pv;
@@ -336,7 +342,8 @@ export class Run {
 
     // 5. slow stores run on event time
     const slow = min * this.event.timeScale;
-    this.core += (slow * (this.heatIn - this.heatOut)) / 260;
+    // without skin in play there is no way to lose heat, so it is left out of those events
+    if (this.hasSkin) this.core += (slow * (this.heatIn - this.heatOut)) / 260;
     this.lac = Math.max(0.5, this.lac + (slow * (this.lacFlux - BASE_CLEARANCE * body.lactateUse * this.lac)) / DILUTION);
     this.glycogen = Math.max(0, this.glycogen - slow * this.burn * (1 - 0.6 * this.sugar));
     this.energy += this.pa * this.q * 0.13332 * slow;

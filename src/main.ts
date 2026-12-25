@@ -1,0 +1,27 @@
+import './ui/style.css';
+import { Sound } from './audio/sound';
+import { Store } from './game/save';
+import { setPalette } from './render/palette';
+import { Scene } from './render/scene';
+import { App } from './ui/app';
+import { home } from './ui/screens';
+
+async function start(): Promise<void> {
+  const store = new Store();
+  const scene = new Scene();
+  const sound = new Sound();
+  await Promise.all([scene.init(document.getElementById('stage')!), document.fonts.load('700 20px Anybody'), document.fonts.load('500 16px Mona')]);
+  const app = new App(scene, sound, store, document.getElementById('ui')!);
+  app.applySettings(setPalette);
+  addEventListener('pointerdown', () => sound.wake(), { capture: true });
+  app.open(home(app));
+  document.getElementById('boot')?.remove();
+  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { omloop: app });
+  if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+}
+
+start().catch((e: unknown) => {
+  const b = document.getElementById('boot');
+  if (b) b.textContent = 'OMLOOP needs WebGL to draw. Please try a recent version of Chrome.';
+  console.error(e);
+});

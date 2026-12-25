@@ -115,11 +115,10 @@ export class Scene {
     this.loupe = new Sprite(this.loupeTex);
     this.loupe.anchor.set(0.5);
     const mask = new Graphics().circle(0, 0, 64).fill(0xffffff);
-    this.loupe.addChild(mask);
     this.loupe.mask = mask;
     this.loupeRing = new Graphics().circle(0, 0, 65).stroke({ width: 2.5, color: 0xefe6d8, alpha: 0.9 }).circle(0, 0, 3).stroke({ width: 1.5, color: 0xefe6d8 });
     const back = new Graphics().circle(0, 0, 66).fill(0x0a0f1b);
-    this.loupeGroup.addChild(back, this.loupe, this.loupeRing);
+    this.loupeGroup.addChild(back, mask, this.loupe, this.loupeRing);
     this.loupeGroup.visible = false;
     this.app.stage.addChild(this.loupeGroup);
     this.app.ticker.add((t) => this.frame(Math.min(0.1, t.deltaMS / 1000)));
@@ -186,9 +185,10 @@ export class Scene {
     const h = this.height - this.inset.top - this.inset.bottom;
     const swim = this.sport === 'swim';
     const y0 = swim ? -22 : 0;
-    this.goal = { x: 0, y: (y0 + 181) / 2, s: Math.min((this.width - 12) / 96, h / (184 - y0)) };
+    const s = Math.min((this.width - 12) / 96, h / (184 - y0));
+    this.goal = { x: 0, y: (y0 + 181) / 2, s };
     if (!animate) this.jump();
-    this.body.show(this.sport, this.goal!.s * this.app.renderer.resolution);
+    this.body.show(this.sport, s * this.app.renderer.resolution);
   }
   focus(p: Pt, s = 6): void {
     this.goal = { x: p[0] * 0.8, y: p[1], s };
@@ -396,13 +396,32 @@ export class Scene {
   private tube(pts: Float32Array, n: number, upTo: number, radius: number, col: (t: number) => pal.RGB, alpha: number, glow: number, casing: number, dash: number, pulseFrom = 999, len = 1): void {
     const b = this.tubes;
     const count = Math.max(2, Math.min(n, Math.ceil(upTo * (n - 1)) + 1));
-    if (!b.room(count * 2)) return;
+    if (!b.room(count * 2 + 4)) return;
     const start = b.verts;
     const margin = glow > 0.01 ? 2.2 : casing + 0.3;
     let s = 0;
     const dir = pulseFrom < 0 ? -1 : 1;
     const base = Math.abs(pulseFrom);
     const beat = this.beat - Math.floor(this.beat);
+    const D = b.data;
+    let nx = 0;
+    let ny = 0;
+    let ux = 0;
+    let uy = 0;
+    let c: pal.RGB = [0, 0, 0];
+    let r = radius;
+    const row = (x: number, y: number, cap: number): void => {
+      const w = r + margin;
+      for (let side = -1; side <= 1; side += 2) {
+        const o = b.verts * 13;
+        D[o] = x + nx * w * side; D[o + 1] = y + ny * w * side; D[o + 2] = w * side; D[o + 3] = s;
+        D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = alpha;
+        D[o + 8] = r; D[o + 9] = glow; D[o + 10] = casing; D[o + 11] = dash; D[o + 12] = cap;
+        b.verts++;
+      }
+      const k = b.verts;
+      if (k - start > 2) b.quadIndex(k - 4, k - 3, k - 2, k - 1);
+    };
     for (let i = 0; i < count; i++) {
       const x = pts[2 * i]!;
       const y = pts[2 * i + 1]!;
@@ -412,8 +431,8 @@ export class Scene {
       const dy = pts[q + 1]! - pts[p + 1]!;
       const l = Math.max(1e-4, Math.hypot(dx, dy));
       if (i) s += Math.hypot(x - pts[2 * i - 2]!, y - pts[2 * i - 1]!);
-      let r = radius;
-      let c = col(i / (n - 1));
+      r = radius;
+      c = col(i / (n - 1));
       if (base < 900) {
         // the pulse wave leaves the heart with each beat and fades on its way
         const d = base + (dir > 0 ? s : len - s);
@@ -424,18 +443,14 @@ export class Scene {
         const k = 0.5 * e;
         c = [c[0] + (1 - c[0]) * k, c[1] + (1 - c[1]) * k * 0.8, c[2] + (1 - c[2]) * k * 0.7];
       }
-      const w = r + margin;
-      const nx = (-dy / l) * w;
-      const ny = (dx / l) * w;
-      for (let side = -1; side <= 1; side += 2) {
-        const o = b.verts * 12;
-        const D = b.data;
-        D[o] = x + nx * side; D[o + 1] = y + ny * side; D[o + 2] = w * side; D[o + 3] = s;
-        D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = alpha;
-        D[o + 8] = r; D[o + 9] = glow; D[o + 10] = casing; D[o + 11] = dash;
-        b.verts++;
-      }
-      if (i) b.quadIndex(start + 2 * i - 2, start + 2 * i - 1, start + 2 * i, start + 2 * i + 1);
+      ux = dx / l;
+      uy = dy / l;
+      nx = -uy;
+      ny = ux;
+      const e = r + margin;
+      if (i === 0) row(x - ux * e, y - uy * e, e);
+      row(x, y, 0);
+      if (i === count - 1) row(x + ux * e, y + uy * e, e);
     }
   }
   private readonly scratch: Float32Array = new Float32Array(1200);
@@ -498,13 +513,28 @@ export class Scene {
       v.radius += (radiusOf(v.v.size) - v.radius) * ease;
       const sel = v.v.id === this.selected;
       const spot = v.v.id === this.spot;
-      const fade = this.spot && !spot ? 0.5 : 1;
+      const fade = this.spot && !spot ? 0.38 : 1;
       const alive = snap ? Math.min(1, 0.5 + Math.abs(snap.flow[v.i]!) * 0.6) : 0.55;
       const throb = spot ? 0.75 + 0.35 * Math.sin(this.time * 5) : 0;
-      if (sel || spot) this.tube(v.now, v.n, 1, v.radius + 0.75, () => (spot ? pal.AMBER : pal.BONE), spot ? 0.55 + 0.3 * throb : 0.9, 0.35, 0, 0);
+      if (sel || spot) this.tube(v.now, v.n, 1, v.radius + (spot ? 1 + 0.35 * throb : 0.75), () => (spot ? pal.AMBER : pal.BONE), spot ? 1 : 0.9, spot ? 0.9 : 0.35, 0, 0);
       this.tube(v.now, v.n, v.grow, v.radius, (t) => this.lensColor(v, t), dim * fade * alive, 0.16 + 0.2 * alive, 0.55, 0, this.lens === 'flow' ? v.from : 999, v.len);
     }
-    if (this.ghost) this.tube(this.warpAll(this.ghost.rest), this.ghost.rest.length / 2, 1, 1.2, () => pal.blood(this.ghost!.kind === 'a' ? 0.19 : 0.07), 0.95, 0.35, 0.3, 1);
+    if (this.ghost) {
+      // a suggestion: a faint tube with cells wandering the way the blood would go
+      const n = this.ghost.rest.length / 2;
+      const col = pal.blood(this.ghost.kind === 'a' ? 0.19 : 0.07);
+      this.warpAll(this.ghost.rest);
+      this.tube(this.scratch, n, 1, 1.25, () => col, 0.34, 0.3, 0, 0);
+      const cells = Math.round(n / 3.2);
+      for (let k = 0; k < cells; k++) {
+        const at = ((k / cells + this.time * 0.22) % 1) * (n - 1);
+        const j = Math.min(n - 2, Math.floor(at));
+        const f = at - j;
+        const x = this.scratch[2 * j]! * (1 - f) + this.scratch[2 * j + 2]! * f;
+        const y = this.scratch[2 * j + 1]! * (1 - f) + this.scratch[2 * j + 3]! * f;
+        this.dot(this.cells, x, y, 2.3, [Math.min(1, col[0] + 0.25), col[1] + 0.25, Math.min(1, col[2] + 0.2)], 0.9);
+      }
+    }
     if (this.stroke && this.stroke.pts.length > 1) {
       const f = flat(curve(this.stroke.pts, 1.5)).slice(0, 1200);
       const k = this.stroke.kind;
@@ -641,9 +671,10 @@ export class Scene {
       this.warp.at(p.c[0], p.c[1]);
       const sat = o ? Math.min(1, Math.max(0, o.sat)) : 0;
       const st = pal.state(sat);
-      const pulse = o && st === 'fail' ? (this.reduced ? 0.8 : 0.5 + 0.5 * Math.sin(this.time * 7)) : 0;
+      const dry = !o || (o.flow < 0.005 && !this.running);
+      const pulse = !dry && st === 'fail' ? (this.reduced ? 0.8 : 0.5 + 0.5 * Math.sin(this.time * 7)) : 0;
       const R = p.r / 0.86;
-      this.dot(g, this.warp.x, this.warp.y, R, o ? pal.ringColor(sat) : [0.5, 0.56, 0.68], this.dim * (this.spot && this.spot !== p.id ? 0.7 : 1), 1, o ? sat : 0, pulse, px / R);
+      this.dot(g, this.warp.x, this.warp.y, R, dry ? [0.5, 0.56, 0.68] : pal.ringColor(sat), this.dim * (this.spot && this.spot !== p.id ? 0.7 : 1), 1, o ? sat : 0, pulse, px / R);
       if (this.spot === p.id) this.dot(g, this.warp.x, this.warp.y, R * (1.3 + 0.08 * Math.sin(this.time * 5)), pal.AMBER, 0.9, 4, 0, 0, px / R);
     });
     const port = (name: string, at: Pt, out: boolean, col: pal.RGB, r = 3.6): void => {

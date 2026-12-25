@@ -1,4 +1,5 @@
 import { parseLayout, type Design } from '../sim/design';
+import type { Sport } from '../sim/types';
 
 /**
  * Sensible networks per level, in the notation of parseLayout. `$` expands to L and R and `~`
@@ -67,3 +68,17 @@ export const LAYOUTS: Record<string, Record<string, string>> = {
   compromised: { main: LEGS_A + LEGS_V + BRAIN + COR + LIVER + ARMS },
   hyrox: { second: SECOND_HAND + BRAIN + COR + LIVER + TORSO + ARMS },
 };
+
+/** A sensible network for any set of organs. Used by Endless, the daily generator and the sandbox. */
+export function autoLayout(organs: readonly string[], sport: Sport, secondHand = true, size = 5): { design: Design; ties: number[][] } {
+  const has = (o: string): boolean => organs.includes(o);
+  const skin = has('skinL') && has('skinR');
+  let t = skin && secondHand ? SECOND_HAND : LEGS_A + LEGS_V + (skin ? SKIN_FRESH : '');
+  if (has('brain')) t += BRAIN;
+  if (has('cor')) t += COR;
+  if (has('gut')) t += GUT;
+  if (has('liver')) t += LIVER;
+  if (has('torso')) t += TORSO;
+  if (has('armL')) t += sport === 'swim' ? SWIM_ARMS : ARMS;
+  return layout(t, size);
+}
