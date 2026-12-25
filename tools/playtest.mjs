@@ -25,6 +25,7 @@ const setSizes = async (P, rule) => {
   }
 };
 const gotIt = async (P) => { const b = P.page.locator('#say button'); if (await b.count() && /Got it/.test(await b.first().textContent())) await b.first().tap(); await P.wait(200); };
+const stepId = (P) => P.page.locator('#say').getAttribute('data-step');
 const BRAIN = async (P) => { await P.draw('A', [11, 46], [9, 30], 'brain.i'); await answer(P, true); };
 
 if (want(1)) {
@@ -36,7 +37,9 @@ if (want(1)) {
   await P.shot('l1-start' + tag);
   await P.draw('A', [4, 82], 'legR.i');
   await P.shot('l1-return' + tag);
-  await answer(P, true);
+  check('asks for the way back', await stepId(P) === 'way-back');
+  await P.draw('legR.o', [15, 96], [-3, 80], 'V');
+  check('then points at Start', await stepId(P) === 'start');
   const r = await P.run(1);
   check('finished', r.done, r.medals.join(', '));
   check('within 60 seconds of opening', Date.now() - t < 60000, `${((Date.now() - t) / 1000).toFixed(0)} s`);
@@ -46,6 +49,57 @@ if (want(1)) {
   check('next level opens', /Two Legs/.test(await P.page.locator('.title b').textContent()));
   check('no console errors', !P.problems.length, P.problems.join(' | '));
   await P.close();
+}
+if (want(2)) {
+  console.log('Level 2, doing only what the lesson says');
+  const P = await phone({ width, height, save: saveUpTo(2) });
+  await P.tap('#continue');
+  await P.wait(600);
+  const steps = [];
+  for (let i = 0; i < 14; i++) {
+    const id = await stepId(P);
+    steps.push(id);
+    if (id === 'start') break;
+    if (await P.page.locator('#coach-next').count()) await P.tap('#coach-next');
+    else if (/^(widen|tune)/.test(id)) {
+      const at = await P.page.evaluate(() => { const p = window.omloop.current; const v = p.editor.design.vessels.find((x) => x.id === window.omloop.scene.spot); const c = p.editor.curveOf(v); return c[c.length >> 1]; });
+      await P.tapAt(at);
+      await P.setSize(id === 'tune' ? 6 : 7);
+      await P.wait(250);
+      await P.shot(`l2-${id}${tag}`);
+      await P.tap('#done');
+    } else {
+      const g = await P.page.evaluate(() => Array.from(window.omloop.scene.ghost.rest));
+      await P.draw(...g.flatMap((x, k) => (k % 6 === 0 || k === g.length - 2 ? [[x, g[k + 1]]] : [])));
+      await answer(P, true);
+    }
+    await P.wait(300);
+  }
+  check('the lesson leads to Start', steps.at(-1) === 'start', steps.join(' '));
+  const r = await P.run();
+  check('and that finishes', r.done, r.medals.join(', '));
+  await P.shot('l2-result' + tag);
+
+  // somebody who drew it their own way and meets the lesson later
+  await P.close();
+  const Q = await phone({ width, height, save: { ...saveUpTo(2), levels: { ...saveUpTo(2).levels, 'two-legs': { ...done, done: false, tries: 0, slots: [{ nodes: {}, plan: {}, rules: [], next: 5, vessels: [
+    { id: 'v1', a: 'A', b: 'legL.i', kind: 'a', size: 5, pts: [[2, 85]] }, { id: 'v2', a: 'A', b: 'legR.i', kind: 'a', size: 5, pts: [[8, 85]] },
+    { id: 'v3', a: 'legL.o', b: 'V', kind: 'v', size: 5, pts: [[-16, 100]] }, { id: 'v4', a: 'legR.o', b: 'V', kind: 'v', size: 5, pts: [[14, 100], [0, 80]] }] }, null, null] } } } });
+  await Q.tap('#continue');
+  await Q.wait(600);
+  check('own network: no drawing steps', await stepId(Q) === 'numbers');
+  await Q.tap('#coach-next');
+  await Q.wait(300);
+  check('own network: told it is fast enough', await stepId(Q) === 'start', await Q.page.locator('#say').textContent());
+  await Q.shot('l2-own' + tag);
+  await Q.tap('#more');
+  await Q.tap('#skip-lesson');
+  check('the lesson can be skipped', await stepId(Q) === null && await Q.page.locator('#lens-flow').count() === 1);
+  await Q.tap('#more');
+  await Q.tap('#explain');
+  check('and asked for again', await stepId(Q) !== null);
+  check('no console errors', !Q.problems.length, Q.problems.join(' | '));
+  await Q.close();
 }
 if (want(3)) {
   console.log('Level 3, fail on purpose first');

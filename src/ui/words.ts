@@ -63,7 +63,7 @@ export function vesselName(d: Design, index: number, places: OrganPlace[], net: 
 export function sentence(g: Diagnosis, d: Design, places: OrganPlace[], net: Net): string {
   const o = places[g.organ]?.name ?? 'the body';
   const v = g.vessel >= 0 ? vesselName(d, g.vessel, places, net) : 'this vessel';
-  return CAUSE[g.cause].replace('{o}', o).replace('{O}', cap(o)).replace('{v}', v);
+  return CAUSE[g.cause].replace('{o}', o).replace('{O}', cap(o)).replace('{v}', v).replace('{V}', cap(v));
 }
 
 /** The third hint: the change the bottleneck finder ranks first. */

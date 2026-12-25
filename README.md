@@ -50,7 +50,7 @@ Progress lives on the phone. Use **Settings → Export** in the game before you 
 | Folder | What it does |
 |---|---|
 | `src/sim/` | The physiology. Pure, deterministic TypeScript with a fixed 1/30 s step. Never touches the browser. |
-| `src/content/` | Levels, anatomy, texts, training and medal targets as typed data. Rename events in `levels.ts`. |
+| `src/content/` | Levels, lessons, anatomy, texts, training and medal targets as typed data. Rename events in `levels.ts`. |
 | `src/game/` | Editor model, saves, share codes, Endless and daily generators, codex. |
 | `src/render/` | PixiJS scene and shaders. Only reads simulation snapshots. |
 | `src/ui/`, `src/audio/` | Plain DOM screens and synthesised sound. |

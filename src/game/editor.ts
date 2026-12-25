@@ -22,9 +22,9 @@ export function link(a: Snap, b: Snap): { kind: VesselKind } | { why: string } {
   if (a.type === 'port' && b.type === 'port' && a.name.split('.')[0] === b.name.split('.')[0]) return { why: 'Blood has to leave the organ first.' };
   const art = has('A') || has('a');
   const ven = has('V') || has('v') || has('out');
-  if (art && ven) return { why: has('out') ? 'Arteries arrive at the solid port of an organ.' : 'Blood has to pass an organ before it goes back.' };
+  if (art && ven) return { why: has('out') ? 'Arteries arrive at the solid dot of an organ.' : 'Blood has to pass an organ before it goes back.' };
   if (art || (r[0] === 'in' && r[1] === 'in')) return r[0] === 'A' && r[1] === 'A' ? { why: '' } : { kind: 'a' };
-  if (has('V') && has('in')) return { why: 'The way back starts at the open port of an organ.' };
+  if (has('V') && has('in')) return { why: 'The way back starts at the open dot of an organ.' };
   return r[0] === 'V' && r[1] === 'V' ? { why: '' } : { kind: 'v' };
 }
 

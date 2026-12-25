@@ -42,6 +42,16 @@ Choices made while building, and why. The physics of the brief is implemented as
 - In the pressure, oxygen and heat lenses the number in a ring belongs to the lens. The ring itself always shows the need.
 - The skin's ring shows the heat balance, because its oxygen need is close to nothing.
 
+## Lessons
+
+- Levels 1 to 4 are guided. The card says one thing to do now, and the scene lights up the dot, line or vessel it is about.
+- A lesson has no memory of where it was. The current step is the first one that is not true yet, so undo, detours and
+  networks drawn in another way all end up at the right sentence. Nothing is locked: Start always works.
+- “Fast enough” is not a guess. The lesson runs the real event with the network in the background.
+- Controls appear when they are explained: the blood bar in level 3, phases, lenses and vitals in level 4.
+- Levels 3 and 4 start with the network of the level before, so they are about one new idea instead of redrawing.
+- The lesson ends when the level is done. The menu can skip it or bring it back.
+
 ## Modes
 
 - Endless starts with a ready-made network, limits total vessel volume and grows it by 35 mL per wave.

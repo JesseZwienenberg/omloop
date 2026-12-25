@@ -194,3 +194,16 @@ textarea { width: 100%; background: var(--ink); color: var(--bone); border: 0; b
 #ui > .pass, .pass > div, .dock, .hud { pointer-events: none; }
 .dock > *, .hud .row > *, .sheet, .over, .strip { pointer-events: auto; }
 .dock > .row { pointer-events: none; } .dock > .row > * { pointer-events: auto; }
+
+/* lesson: one thing to do now, and a slow pulse on the control it is about */
+.coach { background: #161d30f5; border-radius: 24px; padding: 14px 16px; display: grid; gap: 6px; line-height: 1.35; box-shadow: inset 0 0 0 1.5px #efe6d840; }
+.coach b { font: 720 1.08em/1.15 var(--wide); font-stretch: 106%; }
+.coach button { margin-top: 6px; width: 100%; }
+.coach .steps { display: flex; gap: 5px; margin-bottom: 2px; }
+.coach .steps i { height: 4px; flex: 1; max-width: 34px; border-radius: 2px; background: #35415f; }
+.coach .steps .done { background: #8b97b3; } .coach .steps .on { background: var(--bone); }
+.sheet .coach { background: none; box-shadow: none; padding: 2px 4px 0; }
+.nudge { animation: nudge 1.5s ease-in-out infinite; }
+.blood.nudge { border-radius: 14px; }
+@keyframes nudge { 50% { box-shadow: 0 0 0 5px #efe6d855; } }
+.calm .nudge { animation: none; box-shadow: 0 0 0 4px #efe6d866; }
