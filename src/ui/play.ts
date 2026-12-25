@@ -7,6 +7,7 @@ import { decodeDesign, encodeDesign } from '../game/codec';
 import { isRandom, phaseViews, taskFor, type Challenge, type PhaseView } from '../game/challenge';
 import { stepOf, type Aim as Pointer, type Lesson, type Situation, type Step } from '../game/coach';
 import { discover } from '../game/codex';
+import { evaluate } from '../sim/evaluate';
 import { Editor, link, type Snap as Grip } from '../game/editor';
 import { AIMS, AIM_NAME, medal, type Aim } from '../game/medals';
 import { type Attempt, type LevelSave } from '../game/save';
@@ -15,7 +16,7 @@ import type { Lens } from '../render/scene';
 import { effortOf } from '../sim/physio';
 import { bottlenecks, condOf, connected, diagnose, type Diagnosis } from '../sim/diagnose';
 import { cloneDesign, compile, emptyDesign, type Design } from '../sim/design';
-import { evaluate, resultOf, type Result, type Task } from '../sim/evaluate';
+import { resultOf, type Result, type Task } from '../sim/evaluate';
 import type { Pt } from '../sim/geom';
 
 import type { Net } from '../sim/net';
