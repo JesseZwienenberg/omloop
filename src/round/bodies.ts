@@ -21,7 +21,7 @@ export interface Body {
 const both = (f: (s: 1 | -1, side: string) => Site[]): Site[] => [...f(-1, 'Left '), ...f(1, 'Right ')];
 
 export const HUMAN: Body = {
-  id: 'human', name: 'Human', stock: 150, more: 62, hearts: [[0, 46]], stomach: [6, 72], bones: null, view: [-41, 0, 82, 180],
+  id: 'human', name: 'Human', stock: 190, more: 62, hearts: [[0, 46]], stomach: [13, 65], bones: null, view: [-41, 0, 82, 180],
   first: ['thigh1', 'brain'],
   sites: [
     { id: 'brain', name: 'Brain', p: [0, 10], group: 'head', sweet: 0.5 },
@@ -57,7 +57,7 @@ const armBones = (s: 1 | -1): Bone[] => {
   return arms.flatMap((a) => [0, 1, 2].map((i): Bone => [s * a[i]![0], a[i]![1], r[i]!, s * a[i + 1]![0], a[i + 1]![1], r[i + 1]!]));
 };
 export const OCTOPUS: Body = {
-  id: 'octopus', name: 'Octopus', stock: 210, more: 78, hearts: [[0, 46], [-14, 40], [14, 40]], stomach: [0, 23], view: [-57, 2, 114, 178],
+  id: 'octopus', name: 'Octopus', stock: 230, more: 78, hearts: [[0, 46], [-14, 40], [14, 40]], stomach: [0, 23], view: [-57, 2, 114, 178],
   bones: [[0, 28, 23, 0, 46, 22], [0, 58, 17, 0, 76, 17], ...armBones(1), ...armBones(-1)],
   first: ['a1in1', 'brain'],
   sites: [

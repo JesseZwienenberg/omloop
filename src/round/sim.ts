@@ -34,7 +34,7 @@ export interface Line { id: string; a: string; b: string; pts: Pt[]; len: number
 export interface Cell { id: number; src: Node; cargo: Cargo; full: boolean; line: Line; dir: 1 | -1; s: number; wait: number; to: Node; want: Want | null }
 export type Prize = 'wide' | 'air' | 'sugar' | 'valve' | 'vessel' | 'heart' | 'rush';
 export interface Item { wide: number; valve: number; heart: number }
-export type Ev = { t: 'fed'; node: Node; cargo: Cargo } | { t: 'wake'; node: Node } | { t: 'clot'; line: Line } | { t: 'flush' } | { t: 'dawn' } | { t: 'rush' } | { t: 'faint'; node: Node } | { t: 'warn'; node: Node } | { t: 'event' } | { t: 'night' };
+export type Ev = { t: 'fed'; node: Node; cargo: Cargo } | { t: 'wake'; node: Node; linked: boolean } | { t: 'clot'; line: Line } | { t: 'flush' } | { t: 'dawn' } | { t: 'rush' } | { t: 'faint'; node: Node } | { t: 'warn'; node: Node } | { t: 'event' } | { t: 'night' };
 
 export const DAY = 46;
 const NIGHT = 36;
@@ -43,6 +43,9 @@ const SPEED = 30;
 const GAP = 3.4;
 const PASS = 0.36;
 const DIE = 17;
+
+/** How close a vessel comes before it touches, in cm. */
+export const touch = (n: Node): number => (n.kind === 'source' ? 6.6 : n.kind === 'organ' ? 4.3 : 2.6);
 
 export class Round {
   t = 0;
@@ -101,7 +104,7 @@ export class Round {
     const n = this.node(s.id, 'organ', s.p);
     n.site = s;
     n.next = this.t + 1.2;
-    this.events.push({ t: 'wake', node: n });
+    this.events.push({ t: 'wake', node: n, linked: this.catch(n) });
     return n;
   }
   get organs(): Node[] {
@@ -131,26 +134,50 @@ export class Round {
     this.lines.set(l.id, l);
     this.stock -= len;
     this.started = true;
+    let parts = [l];
+    for (const n of [...this.nodes.values()]) if (n.id !== a && n.id !== b) parts = this.thread(n, parts);
     this.changed();
     return l;
   }
-  /** Put a junction on a vessel. */
-  join(l: Line, at: Pt): Node {
+  /**
+   * What touches is connected: a vessel that runs over an organ stops there. So nothing ever lies
+   * on a vessel without belonging to it.
+   */
+  private thread(n: Node, among: Line[]): Line[] {
+    return among.flatMap((l) => {
+      if (l.a === n.id || l.b === n.id) return [l];
+      const h = nearest(n.p, l.pts);
+      if (h.d > touch(n)) return [l];
+      this.join(l, h.at, n);
+      return [...this.lines.values()].slice(-2);
+    });
+  }
+  /** Something wakes up: vessels that already run there are connected at once. */
+  private catch(n: Node): boolean {
+    this.thread(n, [...this.lines.values()]);
+    if (!this.linesOf(n.id).length) return false;
+    this.changed();
+    return true;
+  }
+  /** Put a junction on a vessel, or let it run through a stop that is already there. */
+  join(l: Line, at: Pt, stop?: Node): Node {
     const hit = nearest(at, l.pts);
-    const n = this.node('j' + this.n++, 'join', hit.at);
-    const p1 = [...l.pts.slice(0, hit.i + 1), hit.at];
-    const p2 = [hit.at, ...l.pts.slice(hit.i + 1)];
+    const n = stop ?? this.node('j' + this.n++, 'join', hit.at);
+    const keep = stop ? touch(stop) : 0;
+    const p1 = [...l.pts.slice(0, hit.i + 1).filter((p, i) => !i || dist(p, n.p) > keep), n.p];
+    const p2 = [n.p, ...l.pts.slice(hit.i + 1).filter((p, i, all) => i === all.length - 1 || dist(p, n.p) > keep)];
     const one: Line = { ...l, id: 'l' + this.n++, b: n.id, pts: p1, len: pathLength(p1) };
     const two: Line = { ...l, id: 'l' + this.n++, a: n.id, pts: p2, len: pathLength(p2) };
     this.lines.delete(l.id);
     this.lines.set(one.id, one).set(two.id, two);
     if (l.clot) two.clot = 0;
+    this.stock = Math.max(0, this.stock + l.len - one.len - two.len);
     for (const c of this.cells) {
       if (c.line !== l) continue;
       const x = c.dir > 0 ? c.s : l.len - c.s;
       c.line = x < one.len ? one : two;
       const y = x < one.len ? x : x - one.len;
-      c.s = c.dir > 0 ? y : c.line.len - y;
+      c.s = Math.min(c.line.len, Math.max(0, c.dir > 0 ? y : c.line.len - y));
     }
     return n;
   }
@@ -312,7 +339,9 @@ export class Round {
       if (o.length === 1 && this.score >= 2) this.wake();
       else if (o.length === 2 && !this.sugarOn && this.score >= 6 && linked(o[1]!)) {
         this.sugarOn = true;
-        this.events.push({ t: 'wake', node: this.source('stomach', this.body.stomach, 'sugar', 5) });
+        const st = this.source('stomach', this.body.stomach, 'sugar', 5);
+        this.stock += 40;
+        this.events.push({ t: 'wake', node: st, linked: this.catch(st) });
         this.nextWake = this.t + 9;
       }
       if (!this.sugarOn) this.clock = Math.min(this.clock, 14);

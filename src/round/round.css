@@ -6,7 +6,7 @@
 .pick span, .prize span { color: #c3cadb; line-height: 1.3; font-size: .94em; }
 .pick small { color: var(--mute); margin-top: auto; padding-top: 8px; font-size: .86em; }
 #play-human { background: var(--bone); color: var(--ink); } #play-human span { color: #3b4258; } #play-human small { color: #59607a; }
-.top { display: flex; align-items: center; gap: 6px; padding: calc(var(--top) + 6px) 10px 0 2px; pointer-events: none !important; }
+.top { display: flex; align-items: center; gap: 6px; padding: calc(var(--top) + 6px) 10px 14px 2px; margin-bottom: -10px; background: linear-gradient(#070a12f2 65%, #070a1200); pointer-events: none !important; }
 .top button { pointer-events: auto; } .top .soft { flex: none; } .fast { padding: 0; width: 48px; }
 .when { flex: 1; min-width: 0; line-height: 1.2; } .when b { font-size: 1.15em; margin-right: 8px; } .when span { color: var(--mute); font-size: .88em; display: inline-block; }
 .track2 { height: 5px; border-radius: 3px; background: #1d2539; margin-top: 5px; overflow: hidden; } .track2 i { display: block; height: 100%; background: #8791ab; } .track2 .busy { background: var(--coral); } .track2 .night { background: var(--violet); }

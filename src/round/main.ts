@@ -4,6 +4,7 @@ import { Sound } from '../audio/sound';
 import { dist, nearest, pathLength, simplify, type Pt } from '../sim/geom';
 import { button, clear, h, icon, noFling, type IconName } from '../ui/dom';
 import { BODIES, type Body } from './bodies';
+import { apart } from './route';
 import { DAY, Round, type Line, type Node, type Prize } from './sim';
 import { RoundView } from './view';
 
@@ -67,7 +68,8 @@ class Game {
   play(b: Body): void {
     this.body = b;
     this.round = new Round(b);
-    this.view.inset = { top: 92, bottom: 104 };
+    // the first morning has something to say, so it keeps room for that
+    this.view.inset = { top: 144, bottom: 104 };
     this.view.show(b, this.round);
     this.view.aim = null;
     this.paused = false;
@@ -92,6 +94,7 @@ class Game {
     if (!this.round || this.round.over) return;
     this.paused = on;
     clear(this.hud.pause!, icon(on ? 'play' : 'pause'));
+    this.hud.pause!.classList.toggle('soft', !on);
     this.hud.pause!.classList.toggle('solid', on);
     if (on) this.say('Paused. You can keep building.', 1e9);
     else this.say('', 0);
@@ -168,6 +171,11 @@ class Game {
         this.view.free = false;
         this.sound.phase();
         this.tag(e.node, e.node.site?.name ?? 'Stomach', 6);
+        if (e.linked && r.day > 1) this.say(`The ${(e.node.site?.name ?? 'stomach').toLowerCase()} woke up on your vessel, so it is connected already.`, 4);
+        if (e.linked && e.node.id === 'stomach') {
+          this.told.add('sugar').add('free');
+          this.say('Some organs also want sugar, the yellow squares. The stomach woke up on your vessel, so it is connected already.', 9);
+        }
       } else if (e.t === 'event') {
         this.say(`${r.happening.name}. ${r.happening.text}`, 5, 'big');
         this.sound.go();
@@ -199,7 +207,7 @@ class Game {
       this.view.hint = { from: near(o[1]!), to: o[1]!.p };
     } else if (!r.sugarOn) once('two', 'Good. Cells find their own way.', 4);
     else if (!r.linesOf('stomach').length) {
-      once('sugar', 'Some organs also want sugar, the yellow squares. Connect the stomach to your network.', 1e9);
+      once('sugar', 'Some organs also want sugar, the yellow squares. Connect the stomach to your network. You get 40 cm extra for it.', 1e9);
       this.view.hint = { from: r.nodes.get('stomach')!.p, to: near(r.nodes.get('stomach')!) };
     } else once('free', 'Now it is up to you. An organ with more than six dots gets into trouble.', 9);
   }
@@ -208,6 +216,7 @@ class Game {
 
   private morning(): void {
     const r = this.round!;
+    this.view.inset.top = 96;
     this.drop();
     this.close();
     this.sound.phase();
@@ -362,7 +371,7 @@ class Game {
     const to = this.nodeAt(now[0], now[1], 30, from) ?? this.lineAt(now[0], now[1], 18);
     const far = Math.hypot(now[0] - p.x, now[1] - p.y) > 26;
     const goal = to && far ? ('p' in to ? to.p : to.at) : null;
-    this.view.stroke = { pts: p.pts, to: goal, ok: true };
+    this.view.stroke = { pts: goal ? this.shapeOf(p.pts, goal) : p.pts, to: goal, ok: true };
     this.view.stroke.ok = this.cost() <= r.stock;
   }
   private up(e: PointerEvent): void {
@@ -383,7 +392,12 @@ class Game {
     this.pen = null;
     this.view.stroke = null;
   }
+  /** The vessel that a stroke becomes: smooth, and clear of the ones beside it. */
   private shapeOf(pts: Pt[], end: Pt | null): Pt[] {
+    const p = this.smooth(pts, end);
+    return end ? apart(p, this.round!.lines.values()) : p;
+  }
+  private smooth(pts: Pt[], end: Pt | null): Pt[] {
     const all = end ? [...pts, end] : pts;
     if (all.length < 3) return all;
     const a = all[0]!;
@@ -403,7 +417,7 @@ class Game {
   }
   private cost(): number {
     const s = this.view.stroke;
-    return s ? pathLength(this.shapeOf(s.pts, s.to)) : 0;
+    return s ? pathLength(s.to ? s.pts : this.smooth(s.pts, null)) : 0;
   }
   private link(to: Node | { line: Line; at: Pt }): boolean {
     const r = this.round!;

@@ -247,7 +247,7 @@ export class RoundView {
   private drawLines(r: Round, px: number): void {
     const lines = [...r.lines.values()];
     const aim = this.aim === 'wide' && Math.sin(this.time * 6) > -0.3;
-    for (const l of lines) this.tube(l.pts, (this.half(l) + 2) * px, l === this.selected || (aim && !l.wide) ? pal.BONE : CASING, 1, 1);
+    for (const l of lines) this.tube(l.pts, (this.half(l) + 2.6) * px, l === this.selected || (aim && !l.wide) ? pal.BONE : CASING, 1, 1);
     for (const l of lines) {
       const crowd = Math.min(1, l.busy / 9);
       const base = mix(NIGHT, this.body.id === 'octopus' ? [0.2, 0.32, 0.62] : [0.62, 0.17, 0.2], r.night ? 0.62 : 0.85);
