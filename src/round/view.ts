@@ -6,7 +6,7 @@ import * as pal from '../render/palette';
 import { Warp } from '../render/pose';
 import type { Pt } from '../sim/geom';
 import type { Body } from './bodies';
-import { LIMIT, type Cargo, type Line, type Node, type Round } from './sim';
+import { type Cargo, type Line, type Node, type Round } from './sim';
 
 const NIGHT: pal.RGB = [0.07, 0.09, 0.16];
 const CASING: pal.RGB = [0.02, 0.03, 0.06];
@@ -36,7 +36,7 @@ export class RoundView {
   /** The way to the organ you asked about. */
   route: { lines: Set<Line>; slow: Node | null } | null = null;
   /** What a tap would land on: lines, stops or junctions light up. */
-  aim: 'wide' | 'valve' | 'heart' | null = null;
+  aim: 'wide' | 'heart' | null = null;
   stroke: { pts: Pt[]; to: Pt | null; ok: boolean } | null = null;
   hint: { from: Pt; to: Pt } | null = null;
   look: Pt | null = null;
@@ -179,7 +179,7 @@ export class RoundView {
     const r = this.round;
     const on = (id: string): number => {
       const n = r?.nodes.get(id);
-      return n ? Math.max(0.25, 1 - n.wants.length / (LIMIT + 1)) : 0;
+      return n ? 0.2 + 0.8 * r!.level(n, r!.short(n)) : 0;
     };
     const work = (id: string): number => {
       const n = r?.nodes.get(id);
@@ -247,8 +247,8 @@ export class RoundView {
 
   private drawLines(r: Round, px: number): void {
     const lines = [...r.lines.values()];
-    const aim = this.aim === 'wide' && Math.sin(this.time * 6) > -0.3;
-    for (const l of lines) this.tube(l.pts, (this.half(l) + 2.6) * px, l === this.selected || this.route?.lines.has(l) || (aim && !l.wide) ? pal.BONE : CASING, 1, 1);
+    const aim = this.aim !== null && Math.sin(this.time * 6) > -0.3;
+    for (const l of lines) this.tube(l.pts, (this.half(l) + 2.6) * px, l === this.selected || this.route?.lines.has(l) || (aim && !(this.aim === 'wide' && l.wide)) ? pal.BONE : CASING, 1, 1);
     for (const l of lines) {
       const crowd = Math.min(1, l.busy / 9);
       const base = mix(NIGHT, [0.62, 0.17, 0.2], r.night ? 0.62 : 0.85);
@@ -266,8 +266,7 @@ export class RoundView {
       if (n.kind !== 'join') continue;
       const wide = Math.max(...r.linesOf(n.id).map((l) => this.half(l)), 5);
       this.dot(this.cells, n.p[0], n.p[1], ((wide + 2.6) / 0.5) * px, CASING, 1, 5);
-      this.dot(this.cells, n.p[0], n.p[1], ((wide + 1) / 0.62) * px, this.aim === 'heart' || this.aim === 'valve' ? pal.BONE : [0.5, 0.2, 0.26], 1, 5);
-      if (n.valve) this.dot(this.cells, n.p[0], n.p[1], ((wide + 5) / 0.9) * px, pal.GOLD, 1, 4);
+      this.dot(this.cells, n.p[0], n.p[1], ((wide + 1) / 0.62) * px, this.aim === 'heart' ? pal.BONE : [0.5, 0.2, 0.26], 1, 5);
     }
   }
   private drawCells(r: Round, px: number): void {
@@ -294,7 +293,7 @@ export class RoundView {
       // orange always means the same: cells wait in line here
       if (n.queue > 2.2 || this.route?.slow === n) {
         const f = this.reduced ? 0.3 : (this.time * 0.9) % 1;
-        const R = (n.kind === 'source' ? 25 : n.kind === 'join' ? 15 : 27) * u;
+        const R = (n.kind === 'source' ? 25 : n.kind === 'join' ? 15 : 22) * u;
         this.dot(g, x, y, R, pal.AMBER, 1, 4);
         this.dot(g, x, y, R * (1 + f * 0.5), pal.AMBER, 1 - f, 4);
       }
@@ -305,40 +304,23 @@ export class RoundView {
         this.dot(this.cells, x, y, (R * 0.86) / 0.75, mix(NIGHT, this.colour(n.cargo!), 0.22), 1, 6);
         this.shape(this.front, air ? 5 : 2, x, y + (air ? R * 0.05 : 0), R * 0.92, R * 0.98, 0, 1, 1 + 0.4 * sq, 1, air ? sq : 0, mix(this.colour(n.cargo!), [1, 1, 1], 0.12));
         if (!r.linesOf(n.id).length) this.beckon(x, y, R * 1.3);
-        if (n.valve) this.dot(g, x, y, R * 1.08, pal.GOLD, 1, 4);
-        else if (this.aim === 'valve') this.dot(g, x, y, R * 1.12, pal.BONE, 0.9, 4);
         continue;
       }
       if (n.kind !== 'organ') continue;
       const age = r.t - n.born;
-      const pop = this.reduced || age > 0.6 ? 1 : age <= 0 ? 0.01 : 1 + Math.sin(age * 9) * Math.exp(-age * 6) * 0.9;
-      const R = 9 * u * pop;
-      const shake = n.alarm > 0.45 && !this.reduced ? Math.sin(this.time * 40) * 1.6 * n.alarm * px : 0;
-      const busy = r.busy && r.factor(n.site!) > 1;
-      if (busy) this.dot(g, x + shake, y, R * (1.42 + (this.reduced ? 0 : 0.12 * Math.sin(this.time * 6))), pal.BONE, 0.9, 4);
+      const pop = this.reduced || !r.started || age > 0.6 ? 1 : age <= 0 ? 0.01 : 1 + Math.sin(age * 9) * Math.exp(-age * 6) * 0.9;
+      const R = 14.5 * u * pop;
+      const shake = n.alarm > 0 && !this.reduced ? Math.sin(this.time * 40) * 1.5 * px : 0;
+      const low = Math.min(r.level(n, 'air'), r.uses(n, 'sugar') ? r.level(n, 'sugar') : 1);
       const glad = Math.max(0, 1 - (r.t - n.fed) / 0.5);
-      this.dot(g, x + shake, y, (R + 2.5 * u) / 0.75, CASING, 1, 6);
-      this.dot(g, x + shake, y, R / 0.75, n.alarm > 0 ? mix(pal.BONE, pal.ALARM, Math.min(1, 0.35 + n.alarm)) : busy ? pal.BONE : [0.72, 0.76, 0.84], 1, 6);
-      this.dot(g, x + shake, y, ((3.4 + glad * 2.4) * u) / 0.75, glad ? pal.blood(0.19) : INKISH, 1, 6);
-      if (glad && !this.reduced) this.dot(g, x, y, R * (1.1 + (1 - glad) * 1.6), pal.BONE, glad * 0.7, 4);
-      if (n.valve) this.dot(g, x, y, R * 1.32, pal.GOLD, 1, 4);
-      else if (this.aim === 'valve' && r.linesOf(n.id).length > 1) this.dot(g, x, y, R * 1.6, pal.BONE, 0.9, 4);
+      // the organ is a tank: you see it run empty and fill up
+      const rim = n.alarm > 0 ? pal.ALARM : low < 0.3 ? pal.AMBER : pal.BONE;
+      this.dot(g, x + shake, y, R * 1.14, CASING, 1, 9, 0, -1);
+      this.dot(g, x + shake, y, R * (1 + glad * 0.08), rim, 1, 9, r.level(n, 'air'), r.uses(n, 'sugar') ? r.level(n, 'sugar') : -1);
       if (n.alarm > 0) {
-        this.dot(g, x, y, 28 * u, pal.ALARM, 0.25, 4);
-        this.dot(g, x, y, (28 * u) / 0.96, pal.ALARM, 1, 7, n.alarm, 0.4);
+        this.dot(g, x, y, 23 * u, pal.ALARM, 0.25, 4);
+        this.dot(g, x, y, (23 * u) / 0.96, pal.ALARM, 1, 7, n.alarm, 0.4);
       }
-      // what it asks for sits around it like petals; a full flower is trouble
-      n.wants.forEach((w, i) => {
-        const out = i < LIMIT ? 17 : 22.5;
-        const a = -Math.PI / 2 + ((i % LIMIT) + (i < LIMIT ? 0 : 0.5)) * ((Math.PI * 2) / LIMIT);
-        const c = this.colour(w.cargo);
-        const px2 = x + shake + Math.cos(a) * out * u;
-        const py2 = y + Math.sin(a) * out * u;
-        const kind = w.cargo === 'sugar' ? 8 : 6;
-        const s = (w.cargo === 'sugar' ? 4.4 / 0.66 : 4.2 / 0.75) * u;
-        this.dot(g, px2, py2, s * 1.4, CASING, 0.9, kind);
-        this.dot(g, px2, py2, s, w.cell ? mix(NIGHT, c, 0.5) : c, 1, kind);
-      });
       if (!r.linesOf(n.id).length) this.beckon(x, y, 26 * u);
     }
   }
@@ -376,7 +358,6 @@ export class RoundView {
     for (const n of r.nodes.values()) if (n.kind !== 'join' && n.born <= t + 0.1) this.dot(this.glyphs, n.p[0], n.p[1], (n.kind === 'source' ? 15 : 10) * this.mark * px, n === r.over && this.replay! > 0.97 ? pal.ALARM : pal.BONE, 1, 6);
   }
 }
-const INKISH: pal.RGB = [0.05, 0.07, 0.13];
 
 export function along(pts: Pt[], s: number): { x: number; y: number; ux: number; uy: number } {
   for (let i = 1; i < pts.length; i++) {

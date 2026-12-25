@@ -2,12 +2,12 @@ import { dist, nearest, pathLength, type Pt } from '../sim/geom';
 import type { Body, Happening, Site } from './bodies';
 
 /**
- * One round. Organs ask for things, one at a time. Blood cells leave a source, take the quickest way
- * through the vessels, deliver, and come back. Every stop and junction lets cells through one by one,
- * so sharing a vessel is cheap and slow, and a vessel of its own is dear and quick.
+ * One round. Every organ is a tank that runs empty: air in all of them, sugar in some. Blood cells leave a
+ * source, take the quickest way through the vessels, fill the tank a little, and come back. Every stop and
+ * junction lets cells through one by one, so sharing a vessel is cheap and slow, and a vessel of its own is
+ * dear and quick.
  */
 export type Cargo = 'air' | 'sugar';
-export interface Want { cargo: Cargo; cell: Cell | null }
 export interface Node {
   id: string;
   kind: 'source' | 'organ' | 'join';
@@ -17,12 +17,12 @@ export interface Node {
   /** Cells that belong to a source, and how many are home. */
   fleet: number;
   home: number;
-  wants: Want[];
-  next: number;
+  /** What an organ holds, in cells, and what is on its way to it. */
+  has: Record<Cargo, number>;
+  coming: Record<Cargo, number>;
   born: number;
-  /** 0..1, the body faints at 1. */
+  /** 0..1 while a tank is dry; the organ faints at 1. */
   alarm: number;
-  valve: boolean;
   /** Cells that wait in line here, smoothed. */
   queue: number;
   free: number;
@@ -33,18 +33,20 @@ export interface Node {
 export interface Line { id: string; a: string; b: string; pts: Pt[]; len: number;
   /** 0, or the number of the prize that made it wide, which both halves of a split vessel share. */
   wide: number; busy: number; clot: number }
-export interface Cell { id: number; src: Node; cargo: Cargo; full: boolean; line: Line; dir: 1 | -1; s: number; wait: number; to: Node; want: Want | null }
-export type Prize = 'wide' | 'air' | 'sugar' | 'valve' | 'vessel' | 'heart' | 'rush';
-export interface Item { wide: number; valve: number; heart: number }
+export interface Cell { id: number; src: Node; cargo: Cargo; full: boolean; line: Line; dir: 1 | -1; s: number; wait: number; to: Node }
+export type Prize = 'wide' | 'air' | 'sugar' | 'vessel' | 'heart' | 'rush';
+export interface Item { wide: number; heart: number }
 export type Ev = { t: 'fed'; node: Node; cargo: Cargo } | { t: 'wake'; node: Node; linked: boolean } | { t: 'clot'; line: Line } | { t: 'flush' } | { t: 'dawn' } | { t: 'rush' } | { t: 'faint'; node: Node } | { t: 'warn'; node: Node } | { t: 'event' } | { t: 'night' };
 
 export const DAY = 46;
 const NIGHT = 36;
-export const LIMIT = 6;
+/** How many cells fill a tank. */
+export const FULL: Record<Cargo, number> = { air: 8, sugar: 5 };
 const SPEED = 30;
 const GAP = 3.4;
 const PASS = 0.36;
-const DIE = 17;
+/** Seconds that an organ can stay dry. */
+export const DRY = 12;
 
 /** How close a vessel comes before it touches, in cm. */
 export const touch = (n: Node): number => (n.kind === 'source' ? 6.6 : n.kind === 'organ' ? 4.3 : 2.6);
@@ -64,7 +66,7 @@ export class Round {
   cells: Cell[] = [];
   /** Vessel that is left, in cm. */
   stock: number;
-  items: Item = { wide: 0, valve: 0, heart: 0 };
+  items: Item = { wide: 0, heart: 0 };
   /** 0..1: at 1 the heart can race. */
   charge = 0;
   racing = 0;
@@ -95,7 +97,7 @@ export class Round {
   }
 
   private node(id: string, kind: Node['kind'], p: Pt): Node {
-    const n: Node = { id, kind, p, fleet: 0, home: 0, wants: [], next: 0, born: this.t, alarm: 0, valve: false, queue: 0, free: 0, emit: 0, fed: -9 };
+    const n: Node = { id, kind, p, fleet: 0, home: 0, has: { air: 0, sugar: 0 }, coming: { air: 0, sugar: 0 }, born: this.t, alarm: 0, queue: 0, free: 0, emit: 0, fed: -9 };
     this.nodes.set(id, n);
     return n;
   }
@@ -109,7 +111,7 @@ export class Round {
     if (!s) return null;
     const n = this.node(s.id, 'organ', s.p);
     n.site = s;
-    n.next = this.t + 1.2;
+    n.has = { air: FULL.air * (this.intro ? 0.45 : 0.75), sugar: FULL.sugar * 0.75 };
     this.events.push({ t: 'wake', node: n, linked: this.catch(n) });
     return n;
   }
@@ -124,7 +126,7 @@ export class Round {
     return this.clock > 8 && this.clock < NIGHT - 2 && this.day > 1;
   }
   factor(s: Site): number {
-    return this.busy ? 1 + 0.75 * this.happening.groups.filter((g) => g === s.group).length : 1;
+    return this.busy ? 1 + this.happening.groups.filter((g) => g === s.group).length : 1;
   }
 
   // ------------------------------------------------------------------ building
@@ -199,7 +201,7 @@ export class Round {
   /** A junction with two lines left is no junction any more. */
   tidy(id: string): void {
     const n = this.nodes.get(id);
-    if (!n || n.kind !== 'join' || n.valve) return;
+    if (!n || n.kind !== 'join') return;
     const ls = this.linesOf(id);
     if (ls.length === 0) this.nodes.delete(id);
     if (ls.length !== 2 || !ls[0]!.wide !== !ls[1]!.wide) return;
@@ -232,16 +234,10 @@ export class Round {
     this.changed();
     return true;
   }
-  valve(n: Node): boolean {
-    if (n.valve || !this.items.valve) return false;
-    this.items.valve--;
-    n.valve = true;
-    this.changed();
-    return true;
-  }
-  /** Grow an extra heart on a junction. */
-  heart(n: Node): boolean {
-    if (n.kind !== 'join' || !this.items.heart) return false;
+  /** Grow an extra heart, on a junction or anywhere on a vessel. */
+  heart(at: Node | { line: Line; at: Pt }): boolean {
+    if (!this.items.heart || ('kind' in at && at.kind !== 'join')) return false;
+    const n = 'kind' in at ? at : this.join(at.line, at.at);
     this.items.heart--;
     Object.assign(n, { kind: 'source', cargo: 'air', fleet: 5, home: 5 });
     this.changed();
@@ -267,7 +263,7 @@ export class Round {
   pass(n: Node, wide: boolean | number): number {
     const k = this.linesOf(n.id).length;
     const base = n.kind === 'join' ? (k > 2 ? PASS : 0) : k > 1 ? PASS * 0.85 : 0.1;
-    return base * (n.valve ? 0.3 : 1) * (wide ? 0.6 : 1) * (this.racing > 0 ? 0.5 : 1);
+    return base * (wide ? 0.6 : 1) * (this.racing > 0 ? 0.5 : 1);
   }
   /** Shortest time from everywhere to `to`, with the line to take first. Traffic counts, so it is refreshed. */
   private field(to: Node): Map<string, { d: number; line: Line | null }> {
@@ -311,7 +307,7 @@ export class Round {
   // ------------------------------------------------------------------ time
 
   private recall(c: Cell): void {
-    if (c.want) c.want.cell = null;
+    if (c.full) c.to.coming[c.cargo]--;
     c.src.home++;
     this.cells.splice(this.cells.indexOf(c), 1);
   }
@@ -338,8 +334,8 @@ export class Round {
   }
 
   /** From which day something plays a part. */
-  has(what: 'sugar' | 'wide' | 'race' | 'clot' | 'valve' | 'heart'): boolean {
-    const from = this.lessons ? { sugar: 2, wide: 3, race: 4, clot: 5, valve: 5, heart: 6 } : { sugar: 1, wide: 2, race: 1, clot: 3, valve: 2, heart: 4 };
+  has(what: 'sugar' | 'wide' | 'race' | 'clot' | 'heart'): boolean {
+    const from = this.lessons ? { sugar: 2, wide: 3, race: 4, clot: 5, heart: 6 } : { sugar: 1, wide: 2, race: 1, clot: 3, heart: 4 };
     return this.day >= from[what];
   }
   private growBody(): void {
@@ -347,8 +343,8 @@ export class Round {
     if (this.intro) {
       const o = this.organs;
       // the first morning waits for you: one new thing after the other
-      if (o.length === 1 && this.score >= 2) this.wake();
-      else if (o.length === 2 && this.score >= 6 && linked(o[1]!)) {
+      if (o.length === 1 && this.level(o[0]!, 'air') > 0.8) this.wake();
+      else if (o.length === 2 && linked(o[1]!) && this.level(o[1]!, 'air') > 0.7) {
         this.intro = false;
         this.nextWake = this.t + 5;
       }
@@ -367,20 +363,35 @@ export class Round {
     }
   }
 
+  /** How full, from 0 to 1. */
+  level(n: Node, c: Cargo): number {
+    return n.has[c] / FULL[c];
+  }
+  /** Does this organ use this at all, now? */
+  uses(n: Node, c: Cargo): boolean {
+    return c === 'air' || (this.sugarOn && n.site!.sweet > 0);
+  }
+  /** Cells that an organ uses each second. */
+  rate(n: Node, c: Cargo): number {
+    const s = n.site!;
+    const pace = (0.15 + 0.012 * (this.day - 1) + 0.04 * Math.max(0, this.day - 7)) * (this.night ? 0.25 : 1) * this.factor(s);
+    const sweet = this.uses(n, 'sugar') ? s.sweet : 0;
+    return pace * (c === 'sugar' ? sweet : 1 - sweet);
+  }
+  /** The one that runs out first. */
+  short(n: Node): Cargo {
+    return this.uses(n, 'sugar') && this.level(n, 'sugar') < this.level(n, 'air') ? 'sugar' : 'air';
+  }
   private ask(dt: number): void {
-    const pace = (0.15 + 0.012 * (this.day - 1) + 0.02 * Math.max(0, this.day - 8)) * (this.night ? 0.25 : 1);
     for (const n of this.organs) {
-      if (this.t >= n.next) {
-        const s = n.site!;
-        const sweet = this.sugarOn && this.rnd() < s.sweet;
-        if (n.wants.length < 12) n.wants.push({ cargo: sweet ? 'sugar' : 'air', cell: null });
-        const early = this.t - n.born < 10 ? 0.6 : 1;
-        n.next = this.t + (0.55 + this.rnd() * 0.9) / (pace * this.factor(s) * early);
+      let dry = false;
+      for (const c of ['air', 'sugar'] as const) if (this.uses(n, c)) {
+        n.has[c] = Math.max(this.intro ? FULL[c] * 0.15 : 0, n.has[c] - this.rate(n, c) * dt);
+        dry ||= n.has[c] <= 0;
       }
-      const over = n.wants.length > LIMIT;
       const before = n.alarm;
-      if (!this.intro) n.alarm = Math.max(0, n.alarm + (over ? dt / DIE : -dt / 9));
-      if (before < 0.02 && n.alarm >= 0.02) this.events.push({ t: 'warn', node: n });
+      n.alarm = Math.max(0, n.alarm + (dry ? dt / DRY : -dt / 5));
+      if (!before && n.alarm) this.events.push({ t: 'warn', node: n });
       if (n.alarm >= 1) {
         this.over = n;
         this.events.push({ t: 'faint', node: n });
@@ -390,33 +401,31 @@ export class Round {
   }
 
   private send(): void {
-    // the fullest organ goes first
-    const list = this.organs.filter((n) => n.wants.some((w) => !w.cell)).sort((a, b) => b.wants.length + b.alarm * 9 - a.wants.length - a.alarm * 9);
-    for (const n of list) {
+    // the emptiest tank goes first
+    const list: { n: Node; c: Cargo; k: number }[] = [];
+    for (const n of this.organs) for (const c of ['air', 'sugar'] as const)
+      if (this.uses(n, c) && n.has[c] + n.coming[c] <= FULL[c] - 1) list.push({ n, c, k: (n.has[c] + n.coming[c]) / FULL[c] });
+    list.sort((a, b) => a.k - b.k);
+    for (const { n, c } of list) {
       const f = this.field(n);
-      for (const w of n.wants) {
-        if (w.cell) continue;
-        let best: Node | null = null;
-        let d = 1e9;
-        for (const s of this.nodes.values()) {
-          if (s.kind !== 'source' || s.cargo !== w.cargo || !s.home || s.emit > this.t) continue;
-          const x = f.get(s.id);
-          if (x?.line && x.d < d) {
-            d = x.d;
-            best = s;
-          }
+      let best: Node | null = null;
+      let d = 1e9;
+      for (const s of this.nodes.values()) {
+        if (s.kind !== 'source' || s.cargo !== c || !s.home || s.emit > this.t) continue;
+        const x = f.get(s.id);
+        if (x?.line && x.d < d) {
+          d = x.d;
+          best = s;
         }
-        if (!best) continue;
-        const line = f.get(best.id)!.line!;
-        const dir = line.a === best.id ? 1 : -1;
-        if (!this.roomAt(line, dir)) continue;
-        const c: Cell = { id: this.n++, src: best, cargo: w.cargo, full: true, line, dir, s: 0, wait: 0, to: n, want: w };
-        w.cell = c;
-        best.home--;
-        best.emit = this.t + (this.racing > 0 ? 0.07 : 0.13);
-        this.cells.push(c);
-        break;
       }
+      if (!best) continue;
+      const line = f.get(best.id)!.line!;
+      const dir = line.a === best.id ? 1 : -1;
+      if (!this.roomAt(line, dir)) continue;
+      this.cells.push({ id: this.n++, src: best, cargo: c, full: true, line, dir, s: 0, wait: 0, to: n });
+      n.coming[c]++;
+      best.home--;
+      best.emit = this.t + (this.racing > 0 ? 0.07 : 0.13);
     }
   }
   private roomAt(l: Line, dir: 1 | -1): boolean {
@@ -455,9 +464,9 @@ export class Round {
             gone.push(c);
             continue;
           }
-          at.wants.splice(at.wants.indexOf(c.want!), 1);
+          at.coming[c.cargo]--;
+          at.has[c.cargo] = Math.min(FULL[c.cargo], at.has[c.cargo] + 1);
           at.fed = this.t;
-          c.want = null;
           c.full = false;
           c.to = c.src;
           this.score++;
@@ -520,7 +529,6 @@ export class Round {
     if (this.sugarOn) bag.push('sugar');
     if (this.has('wide')) bag.push('wide');
     if (this.has('race')) bag.push('rush');
-    if (this.has('valve')) bag.push('valve');
     if (this.has('heart')) bag.push('heart', 'heart');
     // the morning that explains waiting in line also offers the cure
     const wide = this.day === (this.lessons ? 3 : 2);
@@ -532,7 +540,6 @@ export class Round {
   take(p: Prize): void {
     this.choice = null;
     if (p === 'wide') this.items.wide += 2;
-    else if (p === 'valve') this.items.valve++;
     else if (p === 'heart') this.items.heart++;
     else if (p === 'vessel') this.stock += 80;
     else if (p === 'rush') {
@@ -567,10 +574,9 @@ export class Round {
   }
   /** Why an organ is in trouble, in a few words. */
   why(n: Node): 'air' | 'sugar' | 'cells' | 'sugarcells' | 'crowd' {
-    for (const c of ['air', 'sugar'] as const) if (n.wants.some((w) => w.cargo === c) && !this.reaches(n, c)) return c;
-    const open = n.wants.filter((w) => !w.cell);
-    for (const c of ['air', 'sugar'] as const)
-      if (open.filter((w) => w.cargo === c).length > open.length / 2 && ![...this.nodes.values()].some((s) => s.cargo === c && s.home)) return c === 'air' ? 'cells' : 'sugarcells';
+    for (const c of ['air', 'sugar'] as const) if (this.uses(n, c) && !this.reaches(n, c)) return c;
+    const c = this.short(n);
+    if (n.coming[c] < 2 && ![...this.nodes.values()].some((s) => s.cargo === c && s.home)) return c === 'air' ? 'cells' : 'sugarcells';
     return 'crowd';
   }
 }

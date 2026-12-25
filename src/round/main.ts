@@ -5,37 +5,47 @@ import { dist, nearest, pathLength, simplify, type Pt } from '../sim/geom';
 import { button, clear, h, icon, noFling, svg, type IconName } from '../ui/dom';
 import { HUMAN } from './bodies';
 import { apart } from './route';
-import { DAY, Round, type Line, type Node, type Prize } from './sim';
+import { DAY, DRY, Round, type Cargo, type Line, type Node, type Prize } from './sim';
 import { RoundView } from './view';
 
-const PRIZES: Record<Prize, { name: string; text: string; icon: IconName }> = {
-  wide: { name: '2 wide vessels', text: 'Make two vessels twice as wide. Much more fits through.', icon: 'plus' },
-  air: { name: '4 more air cells', text: 'The heart can send more blood at the same time.', icon: 'oxygen' },
-  sugar: { name: '3 more sugar cells', text: 'The stomach can send more at the same time.', icon: 'sand' },
-  valve: { name: 'A fast valve', text: 'One busy stop or junction lets cells through three times as fast.', icon: 'valve' },
-  vessel: { name: 'Extra long vessel', text: '80 cm more to draw with, on top of what every morning brings.', icon: 'flow' },
-  heart: { name: 'A second heart', text: 'Grow it on any junction. It has 5 air cells of its own.', icon: 'wave' },
-  rush: { name: 'Quick to race', text: 'Your heart is ready to race now, and charges much faster from now on.', icon: 'nerve' },
+const pic = (body: string): SVGElement => svg(`<svg viewBox="0 0 120 52">${body}</svg>`, 'pic');
+const path = (d: string, w: number): string => `<path d="${d}" stroke="#a8323a" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const dots = (n: number, x: number, y: number, c: string, square = false): string => Array.from({ length: n }, (_, i) => square
+  ? `<rect x="${x + i * 14 - 4.5}" y="${y - 4.5}" width="9" height="9" rx="2" fill="${c}"/>` : `<circle cx="${x + i * 14}" cy="${y}" r="5" fill="${c}"/>`).join('');
+const RED = '#ff7a5e';
+const heart = (x: number): string => `<circle cx="${x}" cy="26" r="14" fill="#3a1a22" stroke="#05070d" stroke-width="3"/><path d="M${x} 35c-14-9-12-18-5-18 3 0 5 3 5 4 0-1 2-4 5-4 7 0 9 9-5 18z" fill="${RED}"/>`;
+const arrow = '<path d="M56 26h9M61.5 22l4 4-4 4" stroke="#98a3bb" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+/** Every prize shows what it does. */
+const PRIZES: Record<Prize, { name: string; text: string; pic: () => SVGElement }> = {
+  wide: { name: '2 wide vessels', text: 'Twice as many cells fit through. You tap which two.', pic: () => pic(path('M8 26H46', 9) + dots(2, 18, 26, '#ffc0b0') + arrow + path('M80 26H108', 24) + dots(3, 80, 20, '#ffc0b0') + dots(3, 80, 32, '#ffc0b0')) },
+  air: { name: '4 more air cells', text: 'The heart fills more organs at the same time.', pic: () => pic(heart(24) + dots(4, 54, 26, RED)) },
+  sugar: { name: '3 more sugar cells', text: 'The stomach fills more organs at the same time.', pic: () => pic('<circle cx="24" cy="26" r="14" fill="#5a4a1e" stroke="#ffd66b" stroke-width="3"/>' + dots(3, 58, 26, '#ffd66b', true)) },
+  vessel: { name: '80 cm of vessel', text: 'More length to draw with.', pic: () => pic(path('M10 40C34 0 56 60 78 22S104 14 110 14', 9)) },
+  heart: { name: 'A second heart', text: 'You tap a vessel, and a heart with 5 air cells grows there. Best far from the first.', pic: () => pic(path('M8 26H112', 9) + heart(84)) },
+  rush: { name: 'Race more often', text: 'The race button is ready now, and charges faster from now on.', pic: () => pic('<circle cx="60" cy="26" r="21" fill="#ff6f52"/><path d="M63 12L51 29h8l-2 12 13-17h-9z" fill="#0d1220"/>') },
 };
-/** The marks on the screen. Each has one meaning, and this is the only place that explains them. */
-const mark = (body: string): SVGElement => svg(`<svg viewBox="0 -1 40 40">${body}</svg>`, 'mark');
-const organ = '<circle cx="20" cy="20" r="8" fill="#efe6d8"/><circle cx="20" cy="20" r="3" fill="#0d1220"/>';
+/** The marks on the screen. Each has one meaning. */
+const mark = (body: string): SVGElement => svg(`<svg viewBox="0 0 40 40">${body}</svg>`, 'mark');
+const tank = (air: number, sugar: number | null, rim = '#efe6d8'): string => {
+  const h = (f: number): number => 33 - 26 * f;
+  const id = `t${Math.round(air * 100)}${sugar === null ? 'n' : Math.round(sugar * 100)}`;
+  return `<clipPath id="${id}"><circle cx="20" cy="20" r="13"/></clipPath><circle cx="20" cy="20" r="14.5" fill="#141a2b"/><g clip-path="url(#${id})"><rect x="6" y="${h(air)}" width="${sugar === null ? 28 : 14}" height="30" fill="#ff674a"/>${sugar === null ? '' : `<rect x="20" y="${h(sugar)}" width="14" height="30" fill="#ffcc5c"/><path d="M20 6v28" stroke="#0a0d17" stroke-width="2"/>`}</g><circle cx="20" cy="20" r="14.5" fill="none" stroke="${rim}" stroke-width="2.5"/>`;
+};
 const MARKS = {
-  air: () => mark(organ + '<circle cx="20" cy="5" r="4" fill="#ff6f52"/><circle cx="33" cy="12.5" r="4" fill="#ff6f52"/>'),
-  sugar: () => mark(organ + '<rect x="16" y="1.5" width="8" height="8" rx="1.5" fill="#ffd66b"/>'),
-  coming: () => mark(organ + '<circle cx="20" cy="5" r="4" fill="#8a4038"/><circle cx="33" cy="12.5" r="4" fill="#8a4038"/>'),
-  alarm: () => mark(organ + '<circle cx="20" cy="20" r="16" fill="none" stroke="#5a1826" stroke-width="4"/><path d="M20 4a16 16 0 0116 16 16 16 0 01-16 16" fill="none" stroke="#ff5468" stroke-width="4"/>'),
+  tank: () => mark(tank(0.65, null)),
+  low: () => mark(tank(0.2, null, '#ffb547')),
+  sugar: () => mark(tank(0.75, 0.4)),
+  dry: () => mark(tank(0, null, '#ff5468') + '<path d="M20 1.5a18.5 18.5 0 0118.5 18.5A18.5 18.5 0 0120 38.5" fill="none" stroke="#ff5468" stroke-width="3"/>'),
   line: () => mark('<path d="M2 20h36" stroke="#e8923f" stroke-width="11"/><circle cx="20" cy="20" r="8" fill="#7a3440" stroke="#05070d" stroke-width="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ffb547" stroke-width="2"/>'),
   cells: () => mark('<path d="M2 20h36" stroke="#8e2a31" stroke-width="18"/><circle cx="12" cy="15.5" r="4" fill="#ff9a84"/><circle cx="28" cy="24.5" r="3" fill="#8c6bd1"/>'),
-  busy: () => mark(organ + '<circle cx="20" cy="20" r="13" fill="none" stroke="#efe6d8" stroke-width="2"/>'),
   clot: () => mark('<path d="M2 20h36" stroke="#8e2a31" stroke-width="12"/><circle cx="20" cy="20" r="9" fill="#6b0f24" stroke="#05070d" stroke-width="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ff5468" stroke-width="2"/>'),
   race: () => icon('nerve', 'mark'),
 };
 /** What each day of the first round adds. */
 const NEWS: Record<number, { name: string; text: string; mark: keyof typeof MARKS }> = {
-  2: { name: 'New: sugar', text: 'The stomach wakes up and sends sugar. Yellow squares around an organ mean that it wants some.', mark: 'sugar' },
-  3: { name: 'New: waiting in line', text: 'Cells pass every organ and junction one by one. Orange means that they wait in line. A second route or a wide vessel helps.', mark: 'line' },
-  4: { name: 'New: the racing heart', text: 'Deliveries charge your heart. When the button lights up, tap it, and everything goes faster for 8 seconds.', mark: 'race' },
+  2: { name: 'New: sugar', text: 'Some organs also run on sugar. They get a yellow half. The stomach fills it.', mark: 'sugar' },
+  3: { name: 'New: waiting in line', text: 'Cells pass every organ and junction one by one. Orange means that they wait in line. Draw a second route, or make the vessel wide.', mark: 'line' },
+  4: { name: 'New: the racing heart', text: 'Deliveries charge the race button. When it lights up, tap it, and everything goes faster for 8 seconds.', mark: 'race' },
   5: { name: 'New: clots', text: 'Where blood stands still too long, a clot can close the vessel for a while. Racing the heart flushes it away.', mark: 'clot' },
 };
 const nameOf = (n: Node): string => (n.site?.name.toLowerCase() ?? (n.kind === 'join' ? 'junction' : n.cargo === 'air' ? 'heart' : 'stomach'));
@@ -89,7 +99,7 @@ class Game {
     this.view.show(HUMAN, null);
     const best = read('human');
     const learned = this.learned;
-    clear(this.ui, h('div.title', h('div.logo', 'Omloop'), h('p', 'Every organ needs blood. Keep them all fed for as long as you can.')), h('div.grow', { style: 'pointer-events:none' }), h('div.picks',
+    clear(this.ui, h('div.title', h('div.logo', 'Omloop'), h('p', 'Every organ slowly runs empty. Blood fills it up again. Don’t let one run dry.')), h('div.grow', { style: 'pointer-events:none' }), h('div.picks',
       best ? h('p.best', `Best so far: ${best} deliveries, day ${read('human-day')}`) : null,
       button(learned ? 'Play' : 'Play, one new thing each day', () => this.play(!learned), { cls: 'solid', id: 'play' }),
       h('div.row', button(learned ? 'Play with lessons' : 'Skip the lessons', () => this.play(learned), { cls: 'soft grow', id: 'other' }), button('How it works', () => this.explain(), { cls: 'soft grow', id: 'how' }))), h('div.veil', { id: 'help' }));
@@ -101,14 +111,12 @@ class Game {
     const box = this.ui.querySelector('#help')!;
     const row = (m: keyof typeof MARKS, text: string): HTMLElement => h('div.sign', MARKS[m](), h('span', text));
     clear(box, h('div.box.rules', h('h2', 'How it works'),
-      row('air', 'A red dot is a request for air, from the heart.'),
-      row('sugar', 'A yellow square is a request for sugar, from the stomach.'),
-      row('coming', 'A dark dot or square is already on its way.'),
-      row('alarm', 'With more than six requests a ring starts to fill. When it is full, the organ faints and the round ends.'),
+      row('tank', 'An organ is a tank. Red is air from the heart. It runs empty by itself, and every red cell fills it a bit.'),
+      row('sugar', 'A yellow half is sugar, from the stomach.'),
+      row('dry', `Empty? Then you have ${DRY} seconds. After that the organ faints and the round ends.`),
       row('cells', 'Bright cells are full. Purple cells are empty and go back for more.'),
       row('line', 'Orange means that cells wait in line. They pass organs and junctions one by one.'),
-      row('busy', 'A bright ring means that this organ asks for more today.'),
-      h('p', 'Tap an organ to see its route and what slows it down. Tap a vessel to remove it, and you get its length back.'),
+      h('p', 'Tap an organ to see how much it uses and what slows it down. Tap a vessel to remove it, and you get its length back.'),
       button('Got it', () => { box.className = 'veil'; }, { cls: 'solid', id: 'gotit' })));
     box.className = 'veil on';
   }
@@ -135,7 +143,7 @@ class Game {
       h('div.top', button(null, () => this.home(), { icon: 'back', cls: 'round', title: 'Stop this round' }), h('div.when', H.day, H.what, h('div.track2', H.track)), h('div.fed', H.score, h('span', 'fed')), H.fast, H.pause),
       H.toast, h('div.grow', { style: 'pointer-events:none' }), H.tags, H.card, h('div.tray', H.stockbox, H.items, H.race), H.sheet, h('div.veil', { id: 'help' }));
     this.drawItems();
-    this.say('The thigh wants air. Draw a line from the heart to it.', 1e9);
+    this.say('The thigh is running empty. Draw a line from the heart to it.', 1e9);
   }
   private pause(on: boolean): void {
     if (!this.round || this.round.over) return;
@@ -196,9 +204,14 @@ class Game {
     H.race!.classList.toggle('ready', r.charge >= 1);
     H.race!.classList.toggle('on', r.racing > 0);
     if (this.toastUntil < this.view.time) H.toast!.classList.remove('on');
-    for (const n of r.organs) if (n.alarm > 0.12) {
-      const w = r.why(n);
-      this.tag(n, { air: 'No way to the heart', sugar: 'No way to the stomach', cells: 'Not enough air cells', sugarcells: 'Not enough sugar cells', crowd: 'Cells wait in line' }[w], 0.3, 'bad');
+    for (const n of r.organs) {
+      if (n.alarm <= 0) {
+        const k = r.factor(n.site!);
+        const t = this.tags.get(n.id);
+        if (k > 1 && (!t || t.el.classList.contains('uses'))) this.tag(n, `×${k}`, 0.3, 'uses');
+        continue;
+      }
+      this.tag(n, String(Math.ceil((1 - n.alarm) * DRY)), 0.3, 'count');
     }
     // how many cells are ready to go
     if (r.started) for (const n of r.nodes.values()) if (n.kind === 'source' && !(this.tags.get(n.id) && n.id === 'stomach' && r.t - n.born < 5))
@@ -212,7 +225,9 @@ class Game {
       }
       const [x, y] = this.view.toScreen(n.p);
       const w = t.el.offsetWidth / 2 + 6;
-      t.el.style.transform = `translate(${Math.min(this.view.w - w, Math.max(w, x))}px, ${y + 27 * this.view.mark}px) translateX(-50%)`;
+      // the countdown stands in the empty tank, names and numbers stand below
+      const inside = t.el.classList.contains('count');
+      t.el.style.transform = `translate(${Math.min(this.view.w - w, Math.max(w, x))}px, ${y + (inside ? 0 : (n.kind === 'source' ? 22 : 17) * this.view.mark)}px) translate(-50%, ${inside ? -50 : 0}%)`;
     }
   }
   private listen(r: Round): void {
@@ -237,7 +252,10 @@ class Game {
         this.sound.go();
       } else if (e.t === 'night') this.sound.drop();
       else if (e.t === 'dawn') this.morning();
-      else if (e.t === 'warn') this.sound.fail();
+      else if (e.t === 'warn') {
+        this.sound.fail();
+        this.say(`The ${nameOf(e.node)} is empty! Tap it to see why.`, 4, 'bad');
+      }
       else if (e.t === 'clot') {
         this.say(this.told.has('clot') ? 'A clot! Race the heart to flush it.' : 'Blood stood still too long and clots. That vessel closes for a while, unless you race the heart to flush it.', this.told.has('clot') ? 3 : 8, 'bad');
         this.told.add('clot');
@@ -258,15 +276,15 @@ class Game {
     const st = r.nodes.get('stomach');
     if (!r.started) this.view.hint = { from: heart, to: o[0]!.p };
     else if (st && !r.linesOf('stomach').length) {
-      once('sugar', 'The stomach sends sugar, the yellow squares. Connect it to your network. You get 40 cm extra for it.', 1e9);
+      once('sugar', 'The stomach fills the yellow halves with sugar. Connect it to your network. You get 40 cm extra for it.', 1e9);
       if (!r.reaches(st, 'air')) this.view.hint = { from: st.p, to: heart };
     } else if (r.lessons && r.day === 1) {
-      if (o.length === 1) once('go', 'Red dots are what an organ wants. Cells bring it and come back for more.', 1e9);
+      if (o.length === 1) once('go', 'Every red cell fills it a bit, and goes back to the heart for more.', 1e9);
       else if (!r.linesOf(o[1]!.id).length) {
-        once('second', `The ${nameOf(o[1]!)} wakes up. Connect it too.`, 1e9);
+        once('second', `The ${nameOf(o[1]!)} wakes up, and it runs empty too. Connect it.`, 1e9);
         this.view.hint = { from: heart, to: o[1]!.p };
       } else if (r.intro) once('two', 'You can also start a line from any organ or vessel.', 1e9);
-      else once('free', 'More organs will wake up. Connect each of them before it has more than six dots.', 9);
+      else once('free', `More organs will wake up. When one is empty, you have ${DRY} seconds to save it.`, 9);
     } else if (this.told.has('sugar')) {
       if (!this.told.has('linked')) this.toastUntil = Math.min(this.toastUntil, this.view.time + 2);
       this.told.add('linked');
@@ -296,18 +314,21 @@ class Game {
       text = n.home ? `${n.home} of ${n.fleet} ${what} cells are ready. The others are on their way.` : `All ${n.fleet} ${what} cells are on their way. Short routes bring them back sooner.`;
       good = n.home > 0;
     } else {
-      const count = (c: 'air' | 'sugar'): number => n.wants.filter((w) => w.cargo === c).length;
       const why = r.why(n);
-      const main = why === 'sugar' || why === 'sugarcells' || (!count('air') && count('sugar')) ? 'sugar' : 'air';
+      const main = why === 'air' || why === 'sugar' ? why : r.short(n);
       const { lines, slow } = r.route(n, main);
       this.view.route = { lines: new Set(lines), slow };
-      const wants = [count('air') ? `${count('air')} air` : '', count('sugar') ? `${count('sugar')} sugar` : ''].filter(Boolean).join(' and ');
-      if (why === 'air') text = 'No vessel leads here from the heart. Draw one.';
-      else if (why === 'sugar') text = 'It wants sugar, but no vessel leads here from the stomach.';
-      else if (!wants) [text, good] = ['It has everything it wants.', true];
-      else if (why === 'cells' || why === 'sugarcells') text = `It wants ${wants}, but all ${main} cells are on their way. Make routes shorter, or pick more cells in the morning.`;
-      else if (slow) text = `It wants ${wants}. Cells wait in line at the ${nameOf(slow)}. Draw a route around it, or use a wide vessel there.`;
-      else [text, good] = [`It wants ${wants}, and cells are coming.`, true];
+      const pct = (c: Cargo): string => `${c} ${Math.round(r.level(n, c) * 10) * 10}%`;
+      const both = r.uses(n, 'sugar');
+      const use = Math.max(1, Math.round((r.rate(n, 'air') + (both ? r.rate(n, 'sugar') : 0)) * 20));
+      const coming = n.coming.air + n.coming.sugar;
+      const state = `Has ${pct('air')}${both ? ` and ${pct('sugar')}` : ''}. Uses ${use} ${use === 1 ? 'cell' : 'cells'} every 20 seconds, ${coming || 'none'} on the way. `;
+      if (why === 'air') text = state + 'No vessel leads here from the heart. Draw one.';
+      else if (why === 'sugar') text = state + 'No vessel leads here from the stomach.';
+      else if (r.level(n, main) > 0.6) [text, good] = [state, true];
+      else if (why === 'cells' || why === 'sugarcells') text = state + `All ${main} cells are busy. Make routes shorter, or pick more cells in the morning.`;
+      else if (slow) text = state + `Cells wait in line at the ${nameOf(slow)}. Draw a route around it, or use a wide vessel there.`;
+      else [text, good] = [state, true];
     }
     const name = nameOf(n);
     const key = name + text;
@@ -330,8 +351,8 @@ class Game {
       this.hud.sheet!.className = 'veil';
       clear(this.hud.sheet!);
       this.drawItems();
-      if ((p === 'wide' || p === 'valve' || p === 'heart') && this.canPlace(p)) this.aimAt(p);
-    } }, icon(PRIZES[p].icon), h('b', PRIZES[p].name), h('span', PRIZES[p].text));
+      if (p === 'wide' || p === 'heart') this.aimAt(p);
+    } }, PRIZES[p].pic(), h('b', PRIZES[p].name), h('span', PRIZES[p].text));
     if (r.day >= 5) {
       this.known = true;
       write('learned', 1);
@@ -378,23 +399,19 @@ class Game {
   private reason(r: Round, n: Node): string {
     const why = r.why(n);
     if (why === 'air') return 'No vessel led there from the heart.';
-    if (why === 'sugar') return 'It wanted sugar, but no vessel led there from the stomach.';
+    if (why === 'sugar') return 'Its sugar ran out, and no vessel led there from the stomach.';
     if (why === 'cells' || why === 'sugarcells') return `All your ${why === 'cells' ? 'air' : 'sugar'} cells were on their way. Shorter routes or more cells would have helped.`;
-    const slow = r.route(n, n.wants.filter((w) => w.cargo === 'sugar').length > n.wants.length / 2 ? 'sugar' : 'air').slow;
+    const slow = r.route(n, r.short(n)).slow;
     return `Cells waited in line at ${slow ? 'the ' + nameOf(slow) : 'the stops on the way'}. A second route would have helped.`;
   }
 
   // ---------------------------------------------------------------- tools
 
-  private canPlace(k: 'wide' | 'valve' | 'heart'): boolean {
-    const r = this.round!;
-    return k === 'heart' ? [...r.nodes.values()].some((n) => n.kind === 'join') : r.lines.size > 0;
-  }
   /** Time stands still until you tap a place, or put the prize away for later. */
-  private aimAt(k: 'wide' | 'valve' | 'heart' | null): void {
+  private aimAt(k: 'wide' | 'heart' | null): void {
     this.close();
     this.view.aim = k;
-    if (k) this.say(k === 'heart' && !this.canPlace(k) ? 'A heart needs a junction. Join one vessel to another first.' : { wide: 'Tap the vessel that should be wide.', valve: 'Tap the organ or junction where cells wait in line.', heart: 'Tap a junction to grow a heart there.' }[k], 1e9);
+    if (k) this.say(k === 'wide' ? 'Tap the vessel that should be wide.' : 'Tap any vessel, and the heart grows on that spot.', 1e9);
     else this.toastUntil = 0;
     this.drawItems();
     if (!k) return;
@@ -404,11 +421,11 @@ class Game {
 
   private drawItems(): void {
     const r = this.round!;
-    const chip = (k: 'wide' | 'valve' | 'heart', name: string, ic: IconName): HTMLElement | null =>
+    const chip = (k: 'wide' | 'heart', name: string, ic: IconName): HTMLElement | null =>
       r.items[k] ? h('button.chip', { class: this.view.aim === k ? 'on' : '', 'data-item': k, onclick: () => {
         this.aimAt(this.view.aim === k ? null : k);
       } }, icon(ic), h('span', `${name}${r.items[k] > 1 ? ' ' + r.items[k] : ''}`)) : null;
-    clear(this.hud.items!, chip('wide', 'Wide', 'plus'), chip('valve', 'Valve', 'valve'), chip('heart', 'Heart', 'wave'));
+    clear(this.hud.items!, chip('wide', 'Wide', 'plus'), chip('heart', 'Heart', 'wave'));
   }
   private race(): void {
     const r = this.round!;
@@ -588,8 +605,7 @@ class Game {
     const p = 'p' in what ? this.view.toScreen(what.p) : null;
     if (aim) {
       const line = aim === 'wide' ? ('p' in what ? this.lineAt(p![0], p![1], 40)?.line : what.line) : null;
-      const node = 'p' in what ? what : null;
-      const ok = aim === 'wide' ? !!line && r.widen(line) : aim === 'valve' ? !!node && r.valve(node) : !!node && r.heart(node);
+      const ok = aim === 'wide' ? !!line && r.widen(line) : r.heart('p' in what && what.kind !== 'join' ? (this.lineAt(p![0], p![1], 40) ?? what) : what);
       if (ok) {
         this.sound.place();
         this.aimAt(r.items[aim] ? aim : null);

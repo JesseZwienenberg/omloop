@@ -24,7 +24,7 @@
 .linecard { display: none; align-self: center; gap: 6px; padding: 6px; border-radius: 30px; background: var(--ink2); box-shadow: 0 0 0 1px var(--line); margin-bottom: 8px; } .linecard.on { display: flex; }
 .veil { display: none; } .veil.on { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 16px; background: #05070dc4; } .veil.low { align-items: flex-end; background: none; padding: 0; }
 .box { background: var(--ink2); border-radius: 30px; padding: 22px 18px 18px; display: grid; gap: 14px; width: 100%; max-width: 460px; } .box p { color: #c3cadb; } .low .box { border-radius: 30px 30px 0 0; padding-bottom: calc(var(--bot) + 16px); gap: 11px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .prize { min-height: 150px; } .prize .icon { width: 32px; height: 32px; margin-bottom: 8px; color: var(--coral); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .prize { min-height: 150px; } 
 .nums { display: flex; justify-content: space-around; text-align: center; } .nums b { display: block; font-size: 1.7em; line-height: 1.1; } .nums span { color: var(--mute); font-size: .88em; }
 .name.ready { background: #0a0e19b0; color: #c3cadb; font-weight: 500; } .name.none { background: var(--amber); color: var(--ink); }
 .linecard.info { align-self: stretch; margin: 0 12px 8px; padding: 10px 6px 10px 18px; border-radius: 24px; align-items: center; max-width: 480px; } .tellme { flex: 1; line-height: 1.3; } .tellme b { display: block; } .tellme span { color: #c3cadb; } .tellme.tight b { color: var(--amber); }
@@ -33,3 +33,6 @@
 .sign { font-size: .95em; }
 .linecard, .tray { position: relative; z-index: 1; } .veil { z-index: 3; }
 .rules { gap: 7px; padding-top: 16px; max-height: 100%; overflow-y: auto; touch-action: pan-y; } .rules * { touch-action: pan-y; } .sign { display: flex; gap: 14px; align-items: center; line-height: 1.3; } .sign .mark { width: 44px; height: 44px; }
+.pic { width: 100%; height: 52px; margin-bottom: 6px; background: var(--ink2); border-radius: 14px; } .prize { padding: 10px 12px 14px; }
+.name.uses { background: none; font-size: .92em; font-weight: 760; color: var(--bone); padding: 0; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.name.count { background: none; padding: 0; font: 760 1.05em/1 var(--wide); color: #fff; }
