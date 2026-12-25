@@ -16,7 +16,12 @@ export class Update {
   /** Make this before anything slow: the browser looks for a new version as soon as the page loads. */
   constructor() {
     if (!('serviceWorker' in navigator)) return;
-    const sw = navigator.serviceWorker;
+    let sw: ServiceWorkerContainer;
+    try {
+      sw = navigator.serviceWorker;
+    } catch {
+      return; // embedded in a page that does not allow it
+    }
     // on the very first visit the worker takes over too, but the page already is the newest version
     let first = !sw.controller;
     sw.addEventListener('controllerchange', () => {
@@ -29,7 +34,13 @@ export class Update {
   }
   watch(url: string): void {
     this.asked = Date.now();
-    void navigator.serviceWorker.register(url).then((r) => {
+    let sw: ServiceWorkerContainer;
+    try {
+      sw = navigator.serviceWorker;
+    } catch {
+      return;
+    }
+    void sw.register(url).then((r) => {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden || Date.now() - this.asked < EVERY) return;
         this.asked = Date.now();

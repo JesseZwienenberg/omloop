@@ -102,12 +102,12 @@ void main(){
   if (k < 0.5) {            // blood cell: bright centre, soft halo, pure light
     lit = exp(-r*r*7.0) + 0.55*exp(-r*r*30.0);
     finalColor = vec4(vCol.rgb*lit*vCol.a, lit*vCol.a*0.25); return;
-  } else if (k < 1.5) {     // need ring: vK.z filled share, vK.w pulse
+  } else if (k < 1.5 || k > 6.5) { // need ring: vK.z filled share, vK.w pulse; 7 leaves the middle open
     float t = atan(vUV.x, -vUV.y)/(2.0*PI); t = t < 0.0 ? t+1.0 : t;
     float w = 0.05 + 0.03*(1.0-vK.z) + 0.03*vK.w;
     float band = 1.0 - smoothstep(w-aa, w+aa, abs(r-0.86));
     float fill = 1.0 - smoothstep(vK.z-0.004, vK.z+0.004, t);
-    float disc = (1.0 - smoothstep(0.86-aa,0.86+aa,r))*0.72;
+    float disc = (1.0 - smoothstep(0.86-aa,0.86+aa,r))*(k > 6.5 ? 0.0 : 0.8);
     float g = exp(-abs(r-0.86)*14.0)*(0.10+0.6*vK.w)*fill;
     float br = band*min(1.0, fill*0.8 + 0.18);
     a = max(disc, br);

@@ -1,7 +1,10 @@
 # OMLOOP
 
-A strategy game about designing an athlete's bloodstream. Draw the network, press Start, watch real blood flow
-through it, see what fails and why, and try again.
+A strategy game about building the bloodstream of a whole body. Draw lines, branch them with junctions and make them
+thicker, so that every part gets enough blood. It starts with one leg, grows to a whole body and then goes deeper: every
+organ can be opened, with a network of its own inside. The blood flows while you draw.
+
+The first version of the game, 21 levels with a physiological simulation and a Start button, is still there as Classic.
 
 It is an installable web app that works offline. There is no account, no server, no tracking and nothing to pay for.
 
@@ -50,6 +53,7 @@ Progress lives on the phone. Use **Settings → Export** in the game before you 
 | Folder | What it does |
 |---|---|
 | `src/sim/` | The physiology. Pure, deterministic TypeScript with a fixed 1/30 s step. Never touches the browser. |
+| `src/world/` | The big body: its map (`places.ts`), the rules (`network.ts`), lessons, days and energy (`days.ts`), hints (`coach.ts`), drawing and play screen. |
 | `src/content/` | Levels, lessons, anatomy, texts, training and medal targets as typed data. Rename events in `levels.ts`. |
 | `src/game/` | Editor model, saves, share codes, Endless and daily generators, codex. |
 | `src/render/` | PixiJS scene and shaders. Only reads simulation snapshots. |

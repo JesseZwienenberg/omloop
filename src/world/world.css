@@ -1,0 +1,41 @@
+/* the big body: resources on top, one card at the bottom, numbers on the rings */
+.world .hud { padding-bottom: 6px; }
+.stocks { display: flex; align-items: center; gap: 12px; padding: 2px 8px 0; min-height: 44px; pointer-events: none; }
+.meter { flex: 1; min-width: 0; font-size: .86em; }
+.meter > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; white-space: nowrap; }
+.meter span { color: var(--mute); }
+.meter .track { height: 8px; border-radius: 4px; background: #1a2236; overflow: hidden; margin-top: 3px; }
+.meter .track i { display: block; height: 100%; border-radius: 4px; background: var(--bone); transition: width .25s; }
+.meter.beat .track i { background: var(--coral); }
+.meter.tight .track i { background: var(--amber); } .meter.tight b, .meter.bad b { color: var(--amber); }
+.energy { background: var(--ink3); color: var(--gold); min-height: 44px; padding: 0 14px 0 10px; gap: 4px; pointer-events: auto; }
+.energy .icon { width: 20px; height: 20px; }
+.world .tag.place { transition: opacity .15s; font-size: 14px; }
+.world .tag.place > span { display: block; min-height: 14px; }
+.world .tag.place small { margin-top: 23px; font-size: 13px; }
+.world .tag.place.open small { margin: 0 0 1px; } .world .tag.place.open span { font-size: 13px; }
+.world .tag.place.note small { margin-top: 0; }
+.world .tag.dry { color: #a9b4cc; } .world .tag.dry small { color: var(--bone); }
+.world .tag.uses { font-size: 15px; } .world .tag.uses.no { color: var(--amber); }
+.tell { min-height: 158px; align-content: space-between; position: relative; }
+.tell p { color: #d5d9e4; }
+.tell b + p { margin-top: 4px; }
+.tell .row button { width: auto; margin-top: 0; }
+.tell .shut { position: absolute; right: 4px; top: 0; width: 48px; margin: 0; }
+.tell .shut + div { padding-right: 38px; }
+.tell .row .step { min-width: 60px; width: 60px; padding: 0; } .tell .step .icon { stroke-width: 3.2; }
+.tell .row .round { width: 48px; }
+.sizes { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: clamp(3px, 1.4vw, 8px); height: 48px; }
+.sizes i { flex: 0 1 13px; border-radius: 7px; background: #33405f; } .sizes .on { background: var(--coral); } .sizes .full { background: var(--amber); }
+.sheet .entry { justify-content: flex-start; text-align: left; min-height: 62px; } .sheet .entry small { display: block; color: var(--mute); font-weight: 450; }
+.purse { flex: none !important; display: flex; align-items: center; gap: 4px; color: var(--gold); font-size: 1.3em; }
+.offer { display: flex; align-items: center; gap: 12px; background: var(--ink3); border-radius: 22px; padding: 10px 10px 10px 16px; min-height: 66px; }
+.offer > div { flex: 1; min-width: 0; } .offer b { display: block; } .offer span { color: var(--mute); font-size: .92em; line-height: 1.25; }
+.offer button { min-width: 74px; padding: 0 12px 0 8px; gap: 2px; } .offer button span { color: inherit; font-size: 1em; } .offer button .icon { width: 20px; height: 20px; }
+.offer.deep { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.ahead { padding: 2px 6px; } .ahead b { display: block; } .ahead span { color: var(--mute); } .ahead.weak span { color: var(--amber); }
+@media (min-width: 900px) and (min-height: 480px) {
+  .world .hud, .world .dock { position: absolute; left: 20px; width: 380px; } .world .hud { top: 8px; }
+  .world .dock { top: 128px; margin: 0; background: none; padding: 0 8px; }
+  .world .sheet { width: 420px; margin: auto; border-radius: 30px; }
+}

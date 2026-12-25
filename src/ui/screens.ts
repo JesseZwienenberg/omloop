@@ -11,6 +11,8 @@ import { hashSeed } from '../sim/rng';
 import { compile } from '../sim/design';
 import { condFor, steady } from '../sim/steady';
 import * as palette from '../render/palette';
+import { LESSONS } from '../world/days';
+import { worldScreen } from '../world/play';
 import type { App, Factory, Screen } from './app';
 import { button, clear, clock, h, icon, svg, type IconName } from './dom';
 import { Play } from './play';
@@ -90,10 +92,12 @@ export const home = (app: App): Factory => () => {
     }, { icon: locked ? 'lock' : ic, cls: locked ? 'quiet' : '' }).appendChild(flag && !locked ? h('i.flag') : document.createTextNode('')).parentElement as HTMLElement;
   const day = store.data.daily[today()];
   const el = h('div.screen.home',
-    h('header', h('div.row', h('span.logo.grow', 'OMLOOP')), h('p', 'Design the bloodstream of an athlete')),
+    h('header', h('div.row', h('span.logo.grow', 'OMLOOP')), h('p', 'Build the bloodstream of a whole body')),
     h('footer',
-      button(null, () => { sound.wake(); sound.go(); openLevel(app, n); }, { cls: 'go solid', id: 'continue' }),
-      button(null, () => { sound.tap(); app.open(campaign(app)); }, { cls: 'soft', id: 'campaign' }),
+      button(null, () => { sound.wake(); sound.go(); app.open(worldScreen(app)); }, { cls: 'go solid', id: 'world' }),
+      h('div.row',
+        button(null, () => { sound.wake(); sound.go(); openLevel(app, n); }, { cls: 'soft grow', id: 'continue' }),
+        button(null, () => { sound.tap(); app.open(campaign(app)); }, { cls: 'soft', id: 'campaign' })),
       h('div.modes',
         mode('Endless', 'loop', () => app.open(endless(app)), d >= 8 ? null : 'Opens after 5K, level 8.', !!store.data.endless.run && !store.data.endless.run.over),
         mode('Daily', 'day', () => app.open(dailyScreen(app)), d >= 8 ? null : 'Opens after 5K, level 8.', !day?.done),
@@ -101,8 +105,11 @@ export const home = (app: App): Factory => () => {
         mode('Training', 'train', () => app.open(training(app)), d >= 4 ? null : 'Opens after The Long Walk, level 4.', canBuy(app)),
         mode('Codex', 'book', () => app.open(codex(app)), null, store.data.codexNew.length > 0),
         mode('Settings', 'gear', () => app.open(settings(app)), null))));
-  clear(el.querySelector('#continue')!, h('span', h('small', all ? 'All levels done' : d ? 'Continue' : 'Start'), `${n.n}. ${n.name}`), icon('play'));
-  clear(el.querySelector('#campaign')!, `All levels  ·  ${d} of ${LEVELS.length}`);
+  const w = store.data.world;
+  const where = !w ? 'One big body' : w.day ? `Day ${w.day}` : `Lesson ${Math.min(w.lesson + 1, LESSONS.length)}`;
+  clear(el.querySelector('#world')!, h('span', h('small', w ? 'Continue' : 'Start'), where), icon('play'));
+  clear(el.querySelector('#continue')!, all ? 'Classic levels: all done' : `Classic ${n.n}. ${n.name}`);
+  clear(el.querySelector('#campaign')!, `${d} of ${LEVELS.length}`);
   requestAnimationFrame(() => {
     scene.inset = { top: (el.querySelector('header') as HTMLElement).offsetHeight, bottom: (el.querySelector('footer') as HTMLElement).offsetHeight - 26 };
     scene.fitWhole(false);
