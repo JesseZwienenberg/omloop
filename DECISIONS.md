@@ -2,6 +2,20 @@
 
 Choices made while building, and why. The physics of the brief is implemented as written; everything below is around it.
 
+## The big body
+
+- Jesse liked the networks, junctions and thickness of the first version, but could not see why something failed. So the
+  big body has no Start button and no hidden simulation: what you see while you draw is all there is.
+- **One rule.** A line carries at most what its size allows, and blood is shared fairly. A line that holds others back turns
+  orange. Thicker always carries more; it only costs more vessel. The way back to the heart draws itself.
+- **Three resources, one at a time.** Vessel from the first lesson, the heart's limit and energy from the first Monday.
+- **Nobody gets stuck.** There is no way to lose. A day that is not fully fed still pays, only less.
+- **Hints are worked out from the network as it is**, never from a script, so any order and any detour gets the right hint.
+- **Deeper is the same game.** An opened organ is a zone like a leg. It needs more blood than before, so growth inside asks for
+  thicker lines all the way back to the heart. Copying a finished organ keeps a large body from becoming a chore.
+- Only the zone you look into is drawn live. The rest, over a thousand lines in the end, sits in one buffer.
+- A test plays ten weeks with a simple bot, to keep prices and rewards in balance.
+
 ## Simulation
 
 - **One solve, all flows.** The network is linear, so it is solved once for a pressure difference of 1 and scaled by `Pa − Pv`.

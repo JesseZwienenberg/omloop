@@ -1,5 +1,6 @@
 import type { Design } from '../sim/design';
 import type { Rule } from '../sim/types';
+import type { WorldSave } from '../world/days';
 
 export const SAVE_VERSION = 2;
 const KEY = 'omloop.save';
@@ -65,6 +66,8 @@ export interface Save {
   endless: { best: number; bestWave: number; run: EndlessRun | null };
   daily: Record<string, { done: boolean; time?: number; medal?: number }>;
   sandbox: { config: string | null };
+  /** The big body. Left out until it is played. */
+  world?: WorldSave;
   settings: Settings;
 }
 

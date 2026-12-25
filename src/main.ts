@@ -7,6 +7,7 @@ import { App } from './ui/app';
 import { levelById } from './content/levels';
 import { home, openLevel } from './ui/screens';
 import { Update } from './ui/update';
+import { worldScreen } from './world/play';
 
 async function start(): Promise<void> {
   const update = new Update();
@@ -18,7 +19,9 @@ async function start(): Promise<void> {
   app.applySettings(setPalette);
   addEventListener('pointerdown', () => sound.wake(), { capture: true });
   app.open(home(app));
-  const level = levelById(update.resume() ?? '');
+  const resume = update.resume();
+  if (resume === 'world') app.open(worldScreen(app));
+  const level = levelById(resume ?? '');
   if (level) openLevel(app, level);
   document.getElementById('boot')?.remove();
   if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { omloop: app });

@@ -142,6 +142,8 @@ export class Sound {
     this.blip(66, 38, 0.13, g);
     this.blip(92, 52, 0.09, g * 0.6, 'sine', Math.min(0.3, 18 / hr));
   }
+  /** One soft note, for a delivery. */
+  note(f: number, gain = 0.045): void { this.blip(f, f, 0.32, gain, 'triangle'); }
   start(): void { this.hiss(0.25, 500, 0.12); }
   snap(): void { this.blip(520, 780, 0.07, 0.09, 'triangle'); this.buzz(8); }
   place(): void { this.blip(260, 520, 0.16, 0.14, 'triangle'); this.hiss(0.4, 380, 0.22); this.buzz(16); }

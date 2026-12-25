@@ -274,7 +274,15 @@ export class Scene {
     }
   }
 
+  /** Another view has the stage. This one hides and does nothing until it is woken. */
+  set away(on: boolean) {
+    this.world.visible = !on;
+    this.sleeping = on;
+  }
+  private sleeping = false;
+
   private frame(dt: number): void {
+    if (this.sleeping) return;
     this.onFrame?.(dt);
     this.watchSpeed(dt);
     const sim = dt * (this.running ? this.speed : 1);
