@@ -28,6 +28,8 @@ export interface LevelSave {
   trained: Best;
   attempts: Attempt[];
   seen?: boolean;
+  /** The lesson was asked for again (true) or skipped (false). Left out: shown until the level is done. */
+  guide?: boolean;
   tries: number;
 }
 export interface EndlessRun {
