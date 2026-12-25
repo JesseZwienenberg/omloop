@@ -1,11 +1,11 @@
 import type { OrganPlace } from '../content/anatomy';
 import { anatomy } from '../content/anatomy';
-import { LESSONS } from '../content/lessons';
+import { LESSONS, LOOSE } from '../content/lessons';
 import { LEVELS } from '../content/levels';
 import { FAIL, GROUP_NAME } from '../content/texts';
 import { decodeDesign, encodeDesign } from '../game/codec';
 import { isRandom, phaseViews, taskFor, type Challenge, type PhaseView } from '../game/challenge';
-import { stepOf, type Aim as Pointer, type Lesson, type Situation, type Step } from '../game/coach';
+import { asleep, loose, stepOf, type Aim as Pointer, type Lesson, type Situation, type Step } from '../game/coach';
 import { discover } from '../game/codex';
 import { evaluate } from '../sim/evaluate';
 import { Editor, link, type Snap as Grip } from '../game/editor';
@@ -81,6 +81,8 @@ export class Play implements Screen {
   /** The result shows the finish time only. */
   private brief = false;
   private forecast: Situation['forecast'] = null;
+  /** What went wrong with the last line, shown on the lesson card until the next one. */
+  private slip = '';
   /** The player's own network while a lesson shows another one. */
   private kept: Design | null = null;
   /** The vessel whose size sheet is open, and whether the lesson asked for it. */
@@ -157,7 +159,8 @@ export class Play implements Screen {
     removeEventListener('keydown', this.keys);
     removeEventListener('resize', this.onResize);
     scene.onFrame = scene.onBeat = null;
-    scene.stroke = scene.loupeAt = null;
+    scene.stroke = null;
+    scene.asleep = new Set();
     scene.setGhost(null);
     scene.rules = [];
     scene.running = false;
@@ -283,6 +286,14 @@ export class Play implements Screen {
       return true;
     }
     const from = this.editor.snapStart(p, this.reach());
+    const aim = this.lesson ? this.pointer() : {};
+    if (!from && (aim.trace || aim.wayBack)) {
+      // a finger that misses should not push the body away while a line is asked for
+      this.slip = 'Start where the glowing line begins, and keep your finger down.';
+      sound.drop();
+      this.drawSay();
+      return true;
+    }
     if (!from) {
       if (!this.design.vessels.length) this.app.toast('Start on the glowing dot at the heart.');
       return false;
@@ -293,8 +304,12 @@ export class Play implements Screen {
     scene.spot = null;
     this.stroke = { from, pts: [from.at], travelled: 0, end: null };
     scene.stroke = { pts: [from.at], kind: from.type !== 'port' ? from.kind : from.name === 'A' ? 'a' : from.name === 'V' || from.name.endsWith('.o') ? 'v' : null, target: from.at, valid: false };
-    scene.setGhost(null);
-    scene.beckon.clear();
+    this.slip = '';
+    // in a lesson the line to follow stays while it is being followed
+    if (!this.lesson) {
+      scene.setGhost(null);
+      scene.beckon.clear();
+    }
     sound.start();
     sound.snap();
     return true;
@@ -325,8 +340,6 @@ export class Play implements Screen {
     const kind = l && 'kind' in l ? l.kind : scene.stroke?.kind ?? null;
     const pts = end ? this.trimTo(this.trimFrom(s.pts), end.at) : [...this.trimFrom(s.pts), p];
     scene.stroke = { pts, kind, target: end?.at ?? null, valid: !!end };
-    const above = y > 210;
-    scene.loupeAt = { x: Math.min(scene.width - 74, Math.max(74, above ? x : x < scene.width / 2 ? x + 130 : x - 130)), y: above ? y - 112 : Math.max(80, y), world: end?.at ?? p };
   }
   /** A finger rarely lands exactly on a port. Leave it straight towards where the stroke goes, without a hook. */
   private trimFrom(pts: Pt[]): Pt[] {
@@ -342,7 +355,6 @@ export class Play implements Screen {
   }
   private strokeEnd(x: number, y: number): void {
     const { scene, sound } = this.app;
-    scene.loupeAt = null;
     if (this.drag) {
       this.drag = null;
       if (!this.sheet) scene.selected = scene.selectedNode = null;
@@ -359,7 +371,8 @@ export class Play implements Screen {
     if (!end || s.travelled < 6) {
       const why = this.editor.whyNot(s.from, p, this.reach());
       sound.drop();
-      if (s.travelled > 10) this.app.toast(why || 'Let go on a dot, or on a vessel of the same colour.');
+      if (this.lesson) this.slip = why || 'Not there yet. Follow the glowing line to the dot at its end, and let go there.';
+      else if (s.travelled > 10) this.app.toast(why || 'Let go on a dot, or on a vessel of the same colour.');
       this.beckon();
       this.drawSay();
       return;
@@ -378,7 +391,6 @@ export class Play implements Screen {
   private strokeCancel(): void {
     this.stroke = null;
     this.app.scene.stroke = null;
-    this.app.scene.loupeAt = null;
     if (this.drag) {
       this.drag = null;
       this.compile();
@@ -438,7 +450,7 @@ export class Play implements Screen {
       return;
     }
     this.endDemo();
-    const organ = this.places.findIndex((o) => Math.hypot(o.c[0] - p[0], o.c[1] - p[1]) < o.r * 0.75);
+    const organ = this.places.findIndex((o) => !scene.asleep.has(o.id) && Math.hypot(o.c[0] - p[0], o.c[1] - p[1]) < o.r * 0.75);
     const g = organ >= 0 ? null : this.editor.snapTap(p, this.reach());
     if (this.sheet) this.sheet();
     if (g && g.type !== 'port') {
@@ -632,6 +644,7 @@ export class Play implements Screen {
   }
   private step(k: 'undo' | 'redo'): void {
     this.endDemo();
+    this.slip = '';
     if (!(k === 'undo' ? this.editor.undo() : this.editor.redo())) return;
     this.app.sound.tap();
     this.proposal = null;
@@ -689,6 +702,9 @@ export class Play implements Screen {
     if (this.lesson) {
       if (this.mode !== 'edit' || this.stroke || this.drag || this.proposal) return;
       const p = this.sizing ? {} : this.pointer();
+      if (!this.kept) this.editor.asleep = scene.asleep = asleep(this.lesson, this.situation());
+      this.editor.wanted = new Set(p.dots ?? []);
+      this.editor.simple = true;
       scene.spot = p.spot ?? null;
       scene.beckon.clear();
       for (const n of p.dots ?? []) scene.beckon.add(n);
@@ -720,11 +736,13 @@ export class Play implements Screen {
     return {
       design: this.design, organs: this.c.level.organs, fed: reach.in, drained: reach.out, sat: this.snap.organs.map((o) => o.sat),
       forecast: this.forecast, best: b && v ? { vessel: v.id, step: b.step, name: vesselName(this.design, b.index, this.places, this.net) } : null,
-      read: this.read, limit: this.task.limit,
+      loose: loose(this.design), read: this.read, limit: this.task.limit,
     };
   }
   private lessonStep(): Step | null {
-    return this.lesson ? this.lesson.steps[stepOf(this.lesson, this.situation())]! : null;
+    if (!this.lesson) return null;
+    const s = this.situation();
+    return LOOSE.done(s) ? this.lesson.steps[stepOf(this.lesson, s)]! : LOOSE;
   }
   /** Whether a lesson has come to the step that explains this. True when no step does. */
   private taught(id: string): boolean {
@@ -738,14 +756,14 @@ export class Play implements Screen {
     const { sound, store } = this.app;
     const s = this.situation();
     const n = stepOf(l, s);
-    const step = l.steps[n]!;
+    const step = this.lessonStep()!;
     const aim = this.pointer();
     const safe = store.data.settings.palette;
     const say = (t: string): string => t.replaceAll('{red}', safe ? 'yellow' : 'red').replaceAll('{purple}', safe ? 'blue' : 'purple');
     const card = (title: string, text: string, act: HTMLElement | null = null): void =>
       clear(this.sayEl, h('div.coach', { id: 'say', role: 'status', 'data-step': step.id },
         h('div.steps', { role: 'img', 'aria-label': `Step ${n + 1} of ${l.steps.length}` }, ...l.steps.map((_, i) => h('i', { class: i < n ? 'done' : i === n ? 'on' : '' }))),
-        h('b', title), h('p', say(text)), act));
+        h('b', title), h('p', say(text)), this.slip && !this.sizing ? h('p.slip', icon('warn'), h('span', say(this.slip))) : null, act));
     const next = (): void => {
       this.read.add(step.id);
       this.beckon();
@@ -762,7 +780,12 @@ export class Play implements Screen {
     } else {
       card(step.title, typeof step.text === 'string' ? step.text : step.text(s), step.button ? button(step.button, () => {
         sound.tap();
-        if (step.demo) this.startDemo(step.demo);
+        if (step.remove) {
+          for (const id of step.remove(s)) this.editor.remove(id);
+          this.slip = '';
+          this.compile();
+          this.drawDock();
+        } else if (step.demo) this.startDemo(step.demo);
         else next();
       }, { cls: 'solid', id: 'coach-next' }) : null);
     }
@@ -796,10 +819,17 @@ export class Play implements Screen {
     this.compile();
     this.drawDock();
   }
+  /** Without a lesson every dot is there and every line is allowed. */
+  private freeHand(): void {
+    this.slip = '';
+    this.editor.asleep = this.editor.wanted = this.app.scene.asleep = new Set();
+    this.editor.simple = false;
+  }
   private setGuide(on: boolean): void {
     this.endDemo();
     this.slot.guide = on;
     this.read.clear();
+    this.freeHand();
     this.lesson = this.lessonNow();
     this.intro = false;
     this.slot.seen = true;
@@ -1117,6 +1147,7 @@ export class Play implements Screen {
     scene.speed = 1;
     this.brief = !!this.lesson?.hide.scores;
     if (result.completed) this.lesson = this.lessonNow();
+    if (!this.lesson) this.freeHand();
     this.openResult();
   }
 

@@ -4,7 +4,8 @@ import { LESSONS } from '../src/content/lessons';
 import { levelById } from '../src/content/levels';
 import { taskOf } from '../src/content/task';
 import { phaseViews } from '../src/game/challenge';
-import { stepOf, trunk, type Situation } from '../src/game/coach';
+import { asleep, loose, stepOf, trunk, type Situation } from '../src/game/coach';
+import { Editor } from '../src/game/editor';
 import { bottlenecks, connected } from '../src/sim/diagnose';
 import { cloneDesign, compile, parseLayout, type Design } from '../src/sim/design';
 import { evaluate } from '../src/sim/evaluate';
@@ -23,7 +24,7 @@ function situation(id: string, d: Design, read: string[] = []): Situation {
   const b = d.vessels.length ? bottlenecks(net, c, [], false)[0] : undefined;
   return {
     design: d, organs: l.organs, fed: reach.in, drained: reach.out, sat: s.organs.map((o) => o.sat), forecast: r && { completed: r.completed, time: r.time },
-    best: b && b.gain > 0.004 ? { vessel: d.vessels[b.index]!.id, step: b.step, name: 'it' } : null, read: new Set(read), limit: l.limit,
+    loose: loose(d), best: b && b.gain > 0.004 ? { vessel: d.vessels[b.index]!.id, step: b.step, name: 'it' } : null, read: new Set(read), limit: l.limit,
   };
 }
 const step = (id: string, d: Design, read: string[] = []): string => LESSONS[id]!.steps[stepOf(LESSONS[id]!, situation(id, d, read))]!.id;
@@ -75,6 +76,29 @@ describe('lessons', () => {
         }
         expect(n, id).toBeLessThan(60);
       }
+  });
+  it('notice a vessel that hangs on nothing, and hide what has no step yet', () => {
+    const legs = LAYOUTS.uphill!.trunk!;
+    const wrong = layout(legs + 'a: cor.i > (12,30) > brain.i;', 6).design;
+    const id = wrong.vessels.find((v) => v.b === 'brain.i' || v.a === 'brain.i')!.id;
+    expect(loose(wrong)).toEqual([id]);
+    expect(loose(layout(LAYOUTS['long-walk']!.trunk!, 6).design)).toEqual([]);
+    const l = LESSONS['long-walk']!;
+    expect([...asleep(l, situation('long-walk', layout('', 6).design))]).toEqual(['brain', 'cor']);
+    expect([...asleep(l, situation('long-walk', layout(legs, 6).design))]).toEqual(['cor']);
+    expect([...asleep(l, situation('long-walk', wrong))]).toEqual([]);
+  });
+  it('never let a beginner draw from organ to organ', () => {
+    const e = new Editor(taskOf(levelById('long-walk')!).ports);
+    const [brain, cor, A] = ['brain.i', 'cor.i', 'A'].map((name) => ({ type: 'port' as const, name, at: e.ports[name]! }));
+    expect(e.snapEnd(brain!, cor!.at, 3, 30)).toMatchObject({ name: 'cor.i' });
+    e.simple = true;
+    expect(e.snapEnd(brain!, cor!.at, 3, 30)).toBeNull();
+    expect(e.whyNot(brain!, cor!.at, 3)).toMatch(/start at the big {red} dot/);
+    expect(e.snapEnd(brain!, A!.at, 3, 30)).toMatchObject({ name: 'A' });
+    e.asleep = new Set(['cor']);
+    e.wanted = new Set(['A']);
+    expect(e.snapStart(cor!.at, 7.5)).toMatchObject({ name: 'A' });
   });
   it('show in level 3 that too wide is worse', () => {
     const demo = LESSONS.uphill!.steps.find((s) => s.demo)!.demo!;
