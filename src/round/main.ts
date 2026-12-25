@@ -2,8 +2,8 @@ import '../ui/style.css';
 import './round.css';
 import { Sound } from '../audio/sound';
 import { dist, nearest, pathLength, simplify, type Pt } from '../sim/geom';
-import { button, clear, h, icon, noFling, type IconName } from '../ui/dom';
-import { BODIES, type Body } from './bodies';
+import { button, clear, h, icon, noFling, svg, type IconName } from '../ui/dom';
+import { HUMAN } from './bodies';
 import { apart } from './route';
 import { DAY, Round, type Line, type Node, type Prize } from './sim';
 import { RoundView } from './view';
@@ -17,6 +17,28 @@ const PRIZES: Record<Prize, { name: string; text: string; icon: IconName }> = {
   heart: { name: 'A second heart', text: 'Grow it on any junction. It has 5 air cells of its own.', icon: 'wave' },
   rush: { name: 'Quick to race', text: 'Your heart is ready to race now, and charges much faster from now on.', icon: 'nerve' },
 };
+/** The marks on the screen. Each has one meaning, and this is the only place that explains them. */
+const mark = (body: string): SVGElement => svg(`<svg viewBox="0 -1 40 40">${body}</svg>`, 'mark');
+const organ = '<circle cx="20" cy="20" r="8" fill="#efe6d8"/><circle cx="20" cy="20" r="3" fill="#0d1220"/>';
+const MARKS = {
+  air: () => mark(organ + '<circle cx="20" cy="5" r="4" fill="#ff6f52"/><circle cx="33" cy="12.5" r="4" fill="#ff6f52"/>'),
+  sugar: () => mark(organ + '<rect x="16" y="1.5" width="8" height="8" rx="1.5" fill="#ffd66b"/>'),
+  coming: () => mark(organ + '<circle cx="20" cy="5" r="4" fill="#8a4038"/><circle cx="33" cy="12.5" r="4" fill="#8a4038"/>'),
+  alarm: () => mark(organ + '<circle cx="20" cy="20" r="16" fill="none" stroke="#5a1826" stroke-width="4"/><path d="M20 4a16 16 0 0116 16 16 16 0 01-16 16" fill="none" stroke="#ff5468" stroke-width="4"/>'),
+  line: () => mark('<path d="M2 20h36" stroke="#e8923f" stroke-width="11"/><circle cx="20" cy="20" r="8" fill="#7a3440" stroke="#05070d" stroke-width="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ffb547" stroke-width="2"/>'),
+  cells: () => mark('<path d="M2 20h36" stroke="#8e2a31" stroke-width="18"/><circle cx="12" cy="15.5" r="4" fill="#ff9a84"/><circle cx="28" cy="24.5" r="3" fill="#8c6bd1"/>'),
+  busy: () => mark(organ + '<circle cx="20" cy="20" r="13" fill="none" stroke="#efe6d8" stroke-width="2"/>'),
+  clot: () => mark('<path d="M2 20h36" stroke="#8e2a31" stroke-width="12"/><circle cx="20" cy="20" r="9" fill="#6b0f24" stroke="#05070d" stroke-width="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#ff5468" stroke-width="2"/>'),
+  race: () => icon('nerve', 'mark'),
+};
+/** What each day of the first round adds. */
+const NEWS: Record<number, { name: string; text: string; mark: keyof typeof MARKS }> = {
+  2: { name: 'New: sugar', text: 'The stomach wakes up and sends sugar. Yellow squares around an organ mean that it wants some.', mark: 'sugar' },
+  3: { name: 'New: waiting in line', text: 'Cells pass every organ and junction one by one. Orange means that they wait in line. A second route or a wide vessel helps.', mark: 'line' },
+  4: { name: 'New: the racing heart', text: 'Deliveries charge your heart. When the button lights up, tap it, and everything goes faster for 8 seconds.', mark: 'race' },
+  5: { name: 'New: clots', text: 'Where blood stands still too long, a clot can close the vessel for a while. Racing the heart flushes it away.', mark: 'clot' },
+};
+const nameOf = (n: Node): string => (n.site?.name.toLowerCase() ?? (n.kind === 'join' ? 'junction' : n.cargo === 'air' ? 'heart' : 'stomach'));
 const NOTES = [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
 const read = (k: string): number => { try { return Number(localStorage.getItem('omloop-round-' + k)) || 0; } catch { return 0; } };
 const write = (k: string, v: number): void => { try { localStorage.setItem('omloop-round-' + k, String(v)); } catch { /* the preview may not keep anything */ } };
@@ -27,7 +49,8 @@ class Game {
   private readonly ui = document.getElementById('ui')!;
   private readonly stage = document.getElementById('stage')!;
   round: Round | null = null;
-  private body: Body = BODIES.human;
+  /** What a tap on an organ or the heart opened, so the card can follow what happens. */
+  private asked: Node | null = null;
   private paused = false;
   private speed = 1;
   private hud: Record<string, HTMLElement> = {};
@@ -54,27 +77,51 @@ class Game {
     this.home();
     document.getElementById('boot')?.remove();
   }
-  private get stopped(): boolean { return this.paused || !!this.round?.choice; }
+  /** Time also stands still while you decide where a prize goes. */
+  private get stopped(): boolean { return this.paused || !!this.round?.choice || !!this.view.aim; }
 
   // ---------------------------------------------------------------- screens
 
   home(): void {
     this.round = null;
-    this.view.inset = { top: 165, bottom: 165 };
-    this.view.show(this.body, null);
-    const pick = (b: Body, text: string): HTMLElement => h('button.pick', { id: 'play-' + b.id, onclick: () => this.play(b) }, h('b', b.name), h('span', text), h('small', read(b.id) ? `Best: day ${read(b.id + '-day')}, ${read(b.id)} fed` : 'Not played yet'));
-    clear(this.ui, h('div.title', h('div.logo', 'Omloop'), h('p', 'Keep a growing body alive for as long as you can.')), h('div.grow', { style: 'pointer-events:none' }), h('div.picks', pick(BODIES.human, 'Start here'), pick(BODIES.octopus, 'Three hearts, eight arms, blue blood')));
+    this.asked = null;
+    this.view.inset = { top: 165, bottom: 210 };
+    this.view.show(HUMAN, null);
+    const best = read('human');
+    const learned = this.learned;
+    clear(this.ui, h('div.title', h('div.logo', 'Omloop'), h('p', 'Every organ needs blood. Keep them all fed for as long as you can.')), h('div.grow', { style: 'pointer-events:none' }), h('div.picks',
+      best ? h('p.best', `Best so far: ${best} deliveries, day ${read('human-day')}`) : null,
+      button(learned ? 'Play' : 'Play, one new thing each day', () => this.play(!learned), { cls: 'solid', id: 'play' }),
+      h('div.row', button(learned ? 'Play with lessons' : 'Skip the lessons', () => this.play(learned), { cls: 'soft grow', id: 'other' }), button('How it works', () => this.explain(), { cls: 'soft grow', id: 'how' }))), h('div.veil', { id: 'help' }));
   }
-  play(b: Body): void {
-    this.body = b;
-    this.round = new Round(b);
+  /** The lessons are over once you have seen the day that brings the last new thing. */
+  private known = false;
+  private get learned(): boolean { return this.known || read('learned') > 0; }
+  private explain(): void {
+    const box = this.ui.querySelector('#help')!;
+    const row = (m: keyof typeof MARKS, text: string): HTMLElement => h('div.sign', MARKS[m](), h('span', text));
+    clear(box, h('div.box.rules', h('h2', 'How it works'),
+      row('air', 'A red dot is a request for air, from the heart.'),
+      row('sugar', 'A yellow square is a request for sugar, from the stomach.'),
+      row('coming', 'A dark dot or square is already on its way.'),
+      row('alarm', 'With more than six requests a ring starts to fill. When it is full, the organ faints and the round ends.'),
+      row('cells', 'Bright cells are full. Purple cells are empty and go back for more.'),
+      row('line', 'Orange means that cells wait in line. They pass organs and junctions one by one.'),
+      row('busy', 'A bright ring means that this organ asks for more today.'),
+      h('p', 'Tap an organ to see its route and what slows it down. Tap a vessel to remove it, and you get its length back.'),
+      button('Got it', () => { box.className = 'veil'; }, { cls: 'solid', id: 'gotit' })));
+    box.className = 'veil on';
+  }
+  play(lessons: boolean): void {
+    this.round = new Round(HUMAN, Math.random, lessons);
     // the first morning has something to say, so it keeps room for that
     this.view.inset = { top: 144, bottom: 104 };
-    this.view.show(b, this.round);
+    this.view.show(HUMAN, this.round);
     this.view.aim = null;
     this.paused = false;
     this.speed = 1;
     this.end = 0;
+    this.asked = null;
     this.tags.clear();
     this.told.clear();
     const H = (this.hud = {
@@ -86,9 +133,9 @@ class Game {
     H.stockbox!.append(h('span', 'Vessel'), H.stock!);
     clear(this.ui,
       h('div.top', button(null, () => this.home(), { icon: 'back', cls: 'round', title: 'Stop this round' }), h('div.when', H.day, H.what, h('div.track2', H.track)), h('div.fed', H.score, h('span', 'fed')), H.fast, H.pause),
-      H.toast, h('div.grow', { style: 'pointer-events:none' }), H.tags, H.card, h('div.tray', H.stockbox, H.items, H.race), H.sheet);
+      H.toast, h('div.grow', { style: 'pointer-events:none' }), H.tags, H.card, h('div.tray', H.stockbox, H.items, H.race), H.sheet, h('div.veil', { id: 'help' }));
     this.drawItems();
-    this.say(b.id === 'human' ? 'The thigh needs air. Draw a line from the heart to it.' : 'An arm needs air. Draw a line from a heart to it.', 1e9);
+    this.say('The thigh wants air. Draw a line from the heart to it.', 1e9);
   }
   private pause(on: boolean): void {
     if (!this.round || this.round.over) return;
@@ -96,8 +143,12 @@ class Game {
     clear(this.hud.pause!, icon(on ? 'play' : 'pause'));
     this.hud.pause!.classList.toggle('soft', !on);
     this.hud.pause!.classList.toggle('solid', on);
-    if (on) this.say('Paused. You can keep building.', 1e9);
-    else this.say('', 0);
+    this.close();
+    if (on) {
+      this.say('Paused. You can keep building.', 1e9);
+      clear(this.hud.card!, button('How it works', () => this.explain(), { cls: 'soft', icon: 'book' }));
+      this.hud.card!.classList.add('on');
+    } else this.say('', 0);
   }
   private say(text: string, seconds: number, cls = ''): void {
     const t = this.hud.toast!;
@@ -137,7 +188,9 @@ class Game {
     H.track!.className = r.night ? 'night' : r.busy && r.happening.groups.length ? 'busy' : '';
     H.score!.textContent = String(r.score);
     const cost = this.pen?.moved && this.view.stroke ? this.cost() : 0;
-    H.stock!.textContent = `${Math.floor(r.stock - cost)} cm`;
+    H.stock!.textContent = cost ? `${Math.ceil(cost)} of ${Math.floor(r.stock)} cm` : `${Math.floor(r.stock)} cm`;
+    H.race!.style.display = r.has('race') ? '' : 'none';
+    this.follow(r);
     H.stockbox!.classList.toggle('no', r.stock - cost < 0);
     H.race!.style.setProperty('--f', `${(r.racing > 0 ? r.racing / 8 : r.charge) * 100}%`);
     H.race!.classList.toggle('ready', r.charge >= 1);
@@ -145,8 +198,11 @@ class Game {
     if (this.toastUntil < this.view.time) H.toast!.classList.remove('on');
     for (const n of r.organs) if (n.alarm > 0.12) {
       const w = r.why(n);
-      this.tag(n, { air: 'No way to the heart', sugar: 'No way to the stomach', cells: 'Not enough air cells', sugarcells: 'Not enough sugar cells', crowd: 'The way is too crowded' }[w], 0.3, 'bad');
+      this.tag(n, { air: 'No way to the heart', sugar: 'No way to the stomach', cells: 'Not enough air cells', sugarcells: 'Not enough sugar cells', crowd: 'Cells wait in line' }[w], 0.3, 'bad');
     }
+    // how many cells are ready to go
+    if (r.started) for (const n of r.nodes.values()) if (n.kind === 'source' && !(this.tags.get(n.id) && n.id === 'stomach' && r.t - n.born < 5))
+      this.tag(n, `${n.home} ready`, 0.3, n.home ? 'ready' : 'none');
     for (const [id, t] of this.tags) {
       const n = r.nodes.get(id);
       if (!n || t.until < this.view.time) {
@@ -171,13 +227,13 @@ class Game {
         this.view.free = false;
         this.sound.phase();
         this.tag(e.node, e.node.site?.name ?? 'Stomach', 6);
-        if (e.linked && r.day > 1) this.say(`The ${(e.node.site?.name ?? 'stomach').toLowerCase()} woke up on your vessel, so it is connected already.`, 4);
+        if (e.linked && e.node.id !== 'stomach') this.say(`The ${(e.node.site?.name ?? 'stomach').toLowerCase()} woke up on your vessel, so it is connected already.`, 4);
         if (e.linked && e.node.id === 'stomach') {
-          this.told.add('sugar').add('free');
-          this.say('Some organs also want sugar, the yellow squares. The stomach woke up on your vessel, so it is connected already.', 9);
+          this.told.add('sugar');
+          this.say('The stomach woke up on your vessel, so it is connected already.', 9);
         }
       } else if (e.t === 'event') {
-        this.say(`${r.happening.name}. ${r.happening.text}`, 5, 'big');
+        this.say(`${r.happening.name}. ${r.happening.text}`, 6, 'big');
         this.sound.go();
       } else if (e.t === 'night') this.sound.drop();
       else if (e.t === 'dawn') this.morning();
@@ -189,27 +245,75 @@ class Game {
       } else if (e.t === 'rush') this.sound.go();
     }
   }
-  /** Only the first morning explains anything. */
+  /** The first steps of the first morning, and the stomach on the day it wakes up. */
   private teach(r: Round): void {
     this.view.hint = null;
-    if (r.day > 1) return;
     const o = r.organs;
     const once = (k: string, text: string, s: number): void => {
       if (this.told.has(k)) return;
       this.told.add(k);
       this.say(text, s);
     };
-    const near = (n: Node): Pt => [...r.nodes.values()].filter((x) => x.cargo === 'air').sort((a, b) => dist(a.p, n.p) - dist(b.p, n.p))[0]!.p;
-    if (!r.started) this.view.hint = { from: near(o[0]!), to: o[0]!.p };
-    else if (o.length === 1) once('go', 'Cells bring air and come back for more. The dots around an organ are what it still wants.', 1e9);
-    else if (!r.linesOf(o[1]!.id).length) {
-      once('second', `The ${o[1]!.site!.name.toLowerCase()} wakes up. Connect it too.`, 1e9);
-      this.view.hint = { from: near(o[1]!), to: o[1]!.p };
-    } else if (!r.sugarOn) once('two', 'Good. Cells find their own way.', 4);
-    else if (!r.linesOf('stomach').length) {
-      once('sugar', 'Some organs also want sugar, the yellow squares. Connect the stomach to your network. You get 40 cm extra for it.', 1e9);
-      this.view.hint = { from: r.nodes.get('stomach')!.p, to: near(r.nodes.get('stomach')!) };
-    } else once('free', 'Now it is up to you. An organ with more than six dots gets into trouble.', 9);
+    const heart = r.nodes.get('heart0')!.p;
+    const st = r.nodes.get('stomach');
+    if (!r.started) this.view.hint = { from: heart, to: o[0]!.p };
+    else if (st && !r.linesOf('stomach').length) {
+      once('sugar', 'The stomach sends sugar, the yellow squares. Connect it to your network. You get 40 cm extra for it.', 1e9);
+      if (!r.reaches(st, 'air')) this.view.hint = { from: st.p, to: heart };
+    } else if (r.lessons && r.day === 1) {
+      if (o.length === 1) once('go', 'Red dots are what an organ wants. Cells bring it and come back for more.', 1e9);
+      else if (!r.linesOf(o[1]!.id).length) {
+        once('second', `The ${nameOf(o[1]!)} wakes up. Connect it too.`, 1e9);
+        this.view.hint = { from: heart, to: o[1]!.p };
+      } else if (r.intro) once('two', 'You can also start a line from any organ or vessel.', 1e9);
+      else once('free', 'More organs will wake up. Connect each of them before it has more than six dots.', 9);
+    } else if (this.told.has('sugar')) {
+      if (!this.told.has('linked')) this.toastUntil = Math.min(this.toastUntil, this.view.time + 2);
+      this.told.add('linked');
+    } else if (r.day === 1) once('free', 'Tap an organ if you want to know what slows it down.', 5);
+  }
+
+  // ---------------------------------------------------------------- asking an organ
+
+  private ask(n: Node): void {
+    this.close();
+    this.asked = n;
+    this.view.inset.bottom = 176;
+    this.hud.card!.classList.add('on', 'info');
+    this.follow(this.round!);
+  }
+  /** Keeps the card true while cells move. */
+  private follow(r: Round): void {
+    const n = this.asked;
+    if (!n) return;
+    if (!r.nodes.has(n.id)) return this.close();
+    const card = this.hud.card!;
+    let text: string;
+    let good = false;
+    this.view.route = null;
+    if (n.kind === 'source') {
+      const what = n.cargo === 'air' ? 'air' : 'sugar';
+      text = n.home ? `${n.home} of ${n.fleet} ${what} cells are ready. The others are on their way.` : `All ${n.fleet} ${what} cells are on their way. Short routes bring them back sooner.`;
+      good = n.home > 0;
+    } else {
+      const count = (c: 'air' | 'sugar'): number => n.wants.filter((w) => w.cargo === c).length;
+      const why = r.why(n);
+      const main = why === 'sugar' || why === 'sugarcells' || (!count('air') && count('sugar')) ? 'sugar' : 'air';
+      const { lines, slow } = r.route(n, main);
+      this.view.route = { lines: new Set(lines), slow };
+      const wants = [count('air') ? `${count('air')} air` : '', count('sugar') ? `${count('sugar')} sugar` : ''].filter(Boolean).join(' and ');
+      if (why === 'air') text = 'No vessel leads here from the heart. Draw one.';
+      else if (why === 'sugar') text = 'It wants sugar, but no vessel leads here from the stomach.';
+      else if (!wants) [text, good] = ['It has everything it wants.', true];
+      else if (why === 'cells' || why === 'sugarcells') text = `It wants ${wants}, but all ${main} cells are on their way. Make routes shorter, or pick more cells in the morning.`;
+      else if (slow) text = `It wants ${wants}. Cells wait in line at the ${nameOf(slow)}. Draw a route around it, or use a wide vessel there.`;
+      else [text, good] = [`It wants ${wants}, and cells are coming.`, true];
+    }
+    const name = nameOf(n);
+    const key = name + text;
+    if (card.dataset.key === key) return;
+    card.dataset.key = key;
+    clear(card, h('div.tellme', { class: good ? '' : 'tight' }, h('b', name[0]!.toUpperCase() + name.slice(1)), h('span', text)), button(null, () => this.close(), { icon: 'close', cls: 'round', title: 'Close' }));
   }
 
   // ---------------------------------------------------------------- morning and the end
@@ -226,9 +330,16 @@ class Game {
       this.hud.sheet!.className = 'veil';
       clear(this.hud.sheet!);
       this.drawItems();
-      if (p === 'wide' || p === 'valve' || p === 'heart') this.say('Tap it at the bottom, then tap where it should go.', 5);
+      if ((p === 'wide' || p === 'valve' || p === 'heart') && this.canPlace(p)) this.aimAt(p);
     } }, icon(PRIZES[p].icon), h('b', PRIZES[p].name), h('span', PRIZES[p].text));
-    clear(this.hud.sheet!, h('div.box', h('h2', `Day ${r.day}: ${r.happening.name.toLowerCase()}`), h('p', `${r.happening.text} You get ${r.body.more} cm of vessel and some new blood cells. Pick one more thing.`), h('div.two', card(r.choice![0]!), card(r.choice![1]!))));
+    if (r.day >= 5) {
+      this.known = true;
+      write('learned', 1);
+    }
+    const news = r.lessons ? NEWS[r.day] : undefined;
+    clear(this.hud.sheet!, h('div.box', h('h2', `Day ${r.day}: ${r.happening.name.toLowerCase()}`), h('p', r.happening.text),
+      news ? h('div.news', MARKS[news.mark](), h('div', h('b', news.name), h('span', news.text))) : null,
+      h('p', h('b', 'Pick one prize'), ` on top of ${r.body.more} cm of vessel and 2 new cells.`), h('div.two', card(r.choice![0]!), card(r.choice![1]!))));
     this.hud.sheet!.className = 'veil on';
   }
   private ending(dt: number): void {
@@ -246,35 +357,56 @@ class Game {
     const was = this.end;
     this.end += dt;
     if (was < 2.4 && this.end >= 2.4) {
-      const why = { air: 'It had no way to the heart.', sugar: 'It had no way to the stomach.', cells: 'All your air cells were on their way. Shorter routes or more cells would have helped.', sugarcells: 'All your sugar cells were on their way. Shorter routes or more cells would have helped.', crowd: 'Cells were stuck in the crowd on the way there. A second route would have helped.' }[r.why(n)];
-      const best = read(r.body.id);
+      const why = this.reason(r, n);
+      const best = read('human');
       const record = r.score > best;
       if (record) {
-        write(r.body.id, r.score);
-        write(r.body.id + '-day', r.day);
+        write('human', r.score);
+        write('human-day', r.day);
       }
       this.view.look = null;
       this.say('', 0);
       this.ui.querySelector('.tray')?.remove();
       this.ui.querySelector('.top')?.remove();
       this.view.inset = { top: 20, bottom: 330 };
-      clear(this.hud.sheet!, h('div.box.end', h('h2', `The ${n.site!.name.toLowerCase()} fainted on day ${r.day}`), h('p', why), h('div.nums', h('div', h('b.num', r.score), h('span', 'fed')), h('div', h('b.num', r.organs.length), h('span', 'organs awake')), h('div', h('b.num', Math.max(best, r.score)), h('span', record && best ? 'new best' : 'best'))), button('Play again', () => this.play(r.body), { cls: 'solid', id: 'again' }), button('Choose a body', () => this.home(), { cls: 'soft' })));
+      clear(this.hud.sheet!, h('div.box.end', h('h2', `The ${n.site!.name.toLowerCase()} fainted on day ${r.day}`), h('p', why), h('div.nums', h('div', h('b.num', r.score), h('span', 'fed')), h('div', h('b.num', r.organs.length), h('span', 'organs awake')), h('div', h('b.num', Math.max(best, r.score)), h('span', record && best ? 'new best' : 'best'))), button('Play again', () => this.play(r.lessons && !this.learned), { cls: 'solid', id: 'again' }), button('Back to the start', () => this.home(), { cls: 'soft' })));
       this.hud.sheet!.className = 'veil on low';
     }
     if (this.end > 2.4) this.view.replay = Math.min(1, ((this.end - 2.4) % 8) / 6);
   }
 
+  private reason(r: Round, n: Node): string {
+    const why = r.why(n);
+    if (why === 'air') return 'No vessel led there from the heart.';
+    if (why === 'sugar') return 'It wanted sugar, but no vessel led there from the stomach.';
+    if (why === 'cells' || why === 'sugarcells') return `All your ${why === 'cells' ? 'air' : 'sugar'} cells were on their way. Shorter routes or more cells would have helped.`;
+    const slow = r.route(n, n.wants.filter((w) => w.cargo === 'sugar').length > n.wants.length / 2 ? 'sugar' : 'air').slow;
+    return `Cells waited in line at ${slow ? 'the ' + nameOf(slow) : 'the stops on the way'}. A second route would have helped.`;
+  }
+
   // ---------------------------------------------------------------- tools
+
+  private canPlace(k: 'wide' | 'valve' | 'heart'): boolean {
+    const r = this.round!;
+    return k === 'heart' ? [...r.nodes.values()].some((n) => n.kind === 'join') : r.lines.size > 0;
+  }
+  /** Time stands still until you tap a place, or put the prize away for later. */
+  private aimAt(k: 'wide' | 'valve' | 'heart' | null): void {
+    this.close();
+    this.view.aim = k;
+    if (k) this.say(k === 'heart' && !this.canPlace(k) ? 'A heart needs a junction. Join one vessel to another first.' : { wide: 'Tap the vessel that should be wide.', valve: 'Tap the organ or junction where cells wait in line.', heart: 'Tap a junction to grow a heart there.' }[k], 1e9);
+    else this.toastUntil = 0;
+    this.drawItems();
+    if (!k) return;
+    clear(this.hud.card!, button('Keep it for later', () => this.aimAt(null), { cls: 'soft', id: 'later' }));
+    this.hud.card!.classList.add('on');
+  }
 
   private drawItems(): void {
     const r = this.round!;
     const chip = (k: 'wide' | 'valve' | 'heart', name: string, ic: IconName): HTMLElement | null =>
       r.items[k] ? h('button.chip', { class: this.view.aim === k ? 'on' : '', 'data-item': k, onclick: () => {
-        this.close();
-        this.view.aim = this.view.aim === k ? null : k;
-        this.say(this.view.aim ? { wide: 'Tap the vessel that should be wide.', valve: 'Tap a busy stop or junction.', heart: 'Tap a junction to grow a heart there.' }[k] : '', 1e9);
-        if (!this.view.aim) this.toastUntil = 0;
-        this.drawItems();
+        this.aimAt(this.view.aim === k ? null : k);
       } }, icon(ic), h('span', `${name}${r.items[k] > 1 ? ' ' + r.items[k] : ''}`)) : null;
     clear(this.hud.items!, chip('wide', 'Wide', 'plus'), chip('valve', 'Valve', 'valve'), chip('heart', 'Heart', 'wave'));
   }
@@ -285,6 +417,7 @@ class Game {
   }
   private open(l: Line): void {
     const r = this.round!;
+    this.close();
     this.view.selected = l;
     clear(this.hud.card!, r.items.wide && !l.wide ? button('Make wide', () => { r.widen(l); this.sound.size(8); this.close(); this.drawItems(); }, { icon: 'plus', cls: 'soft' }) : null,
       button('Remove', () => { r.cut(l); this.sound.drop(); this.close(); this.drawItems(); }, { icon: 'trash', cls: 'soft', id: 'cut' }), button(null, () => this.close(), { icon: 'close', cls: 'round', title: 'Close' }));
@@ -292,7 +425,11 @@ class Game {
   }
   private close(): void {
     this.view.selected = null;
-    this.hud.card!.classList.remove('on');
+    this.view.route = null;
+    this.asked = null;
+    if (this.view.inset.bottom === 176) this.view.inset.bottom = 104;
+    this.hud.card!.classList.remove('on', 'info');
+    delete this.hud.card!.dataset.key;
   }
 
   // ---------------------------------------------------------------- fingers
@@ -455,18 +592,12 @@ class Game {
       const ok = aim === 'wide' ? !!line && r.widen(line) : aim === 'valve' ? !!node && r.valve(node) : !!node && r.heart(node);
       if (ok) {
         this.sound.place();
-        if (!r.items[aim]) {
-          this.view.aim = null;
-          this.toastUntil = 0;
-        }
-        this.drawItems();
+        this.aimAt(r.items[aim] ? aim : null);
       }
       return;
     }
     if (!('p' in what)) return this.open(what.line);
-    if (what.kind === 'organ') this.tag(what, what.site!.name, 3);
-    else if (what.id === 'stomach') this.tag(what, `Stomach: ${what.home} of ${what.fleet} cells ready`, 3);
-    else if (what.kind === 'source') this.tag(what, `Heart: ${what.home} of ${what.fleet} cells ready`, 3);
+    if (what.kind !== 'join') this.ask(what);
   }
 }
 

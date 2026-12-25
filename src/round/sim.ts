@@ -23,6 +23,8 @@ export interface Node {
   /** 0..1, the body faints at 1. */
   alarm: number;
   valve: boolean;
+  /** Cells that wait in line here, smoothed. */
+  queue: number;
   free: number;
   emit: number;
   /** Time of the last delivery, for the view. */
@@ -68,6 +70,8 @@ export class Round {
   racing = 0;
   chargeRate = 1;
   sugarOn = false;
+  /** The first morning goes one step at a time until the basics are done. */
+  intro: boolean;
   events: Ev[] = [];
   history: { t: number; lines: { pts: Pt[]; wide: boolean }[]; nodes: Pt[] }[] = [];
   happening: Happening;
@@ -76,9 +80,11 @@ export class Round {
   private n = 0;
   private lastClot = 0;
 
-  constructor(readonly body: Body, readonly rnd: () => number = Math.random) {
+  /** With lessons, every day of the first round brings one new thing. Without, everything is there at once. */
+  constructor(readonly body: Body, readonly rnd: () => number = Math.random, readonly lessons = false) {
+    this.intro = lessons;
     this.stock = body.stock;
-    body.hearts.forEach((p, i) => this.source('heart' + i, p, 'air', body.hearts.length > 1 ? 4 : 9));
+    body.hearts.forEach((p, i) => this.source('heart' + i, p, 'air', 9));
     this.happening = body.days[0]!;
     // the first two are fixed so the start always teaches the same; the rest comes in any order, near before far
     const rest = body.sites.filter((s) => !body.first.includes(s.id));
@@ -89,7 +95,7 @@ export class Round {
   }
 
   private node(id: string, kind: Node['kind'], p: Pt): Node {
-    const n: Node = { id, kind, p, fleet: 0, home: 0, wants: [], next: 0, born: this.t, alarm: 0, valve: false, free: 0, emit: 0, fed: -9 };
+    const n: Node = { id, kind, p, fleet: 0, home: 0, wants: [], next: 0, born: this.t, alarm: 0, valve: false, queue: 0, free: 0, emit: 0, fed: -9 };
     this.nodes.set(id, n);
     return n;
   }
@@ -331,20 +337,29 @@ export class Round {
     if (this.clock >= DAY) this.dawn();
   }
 
+  /** From which day something plays a part. */
+  has(what: 'sugar' | 'wide' | 'race' | 'clot' | 'valve' | 'heart'): boolean {
+    const from = this.lessons ? { sugar: 2, wide: 3, race: 4, clot: 5, valve: 5, heart: 6 } : { sugar: 1, wide: 2, race: 1, clot: 3, valve: 2, heart: 4 };
+    return this.day >= from[what];
+  }
   private growBody(): void {
     const linked = (n: Node): boolean => (this.adj.get(n.id)?.length ?? 0) > 0;
-    if (this.day === 1) {
+    if (this.intro) {
       const o = this.organs;
       // the first morning waits for you: one new thing after the other
       if (o.length === 1 && this.score >= 2) this.wake();
-      else if (o.length === 2 && !this.sugarOn && this.score >= 6 && linked(o[1]!)) {
-        this.sugarOn = true;
-        const st = this.source('stomach', this.body.stomach, 'sugar', 5);
-        this.stock += 40;
-        this.events.push({ t: 'wake', node: st, linked: this.catch(st) });
-        this.nextWake = this.t + 9;
+      else if (o.length === 2 && this.score >= 6 && linked(o[1]!)) {
+        this.intro = false;
+        this.nextWake = this.t + 5;
       }
-      if (!this.sugarOn) this.clock = Math.min(this.clock, 14);
+      if (this.intro) this.clock = Math.min(this.clock, 10);
+    } else if (this.nextWake > 1e9) this.nextWake = this.t + 3;
+    if (!this.sugarOn && this.has('sugar') && this.clock > (this.day === 1 ? 9 : 1.5)) {
+      this.sugarOn = true;
+      const st = this.source('stomach', this.body.stomach, 'sugar', 5);
+      this.stock += 40;
+      this.events.push({ t: 'wake', node: st, linked: this.catch(st) });
+      this.nextWake = Math.max(this.nextWake, this.t + 9);
     }
     if (this.t >= this.nextWake && !this.night) {
       this.wake();
@@ -364,7 +379,7 @@ export class Round {
       }
       const over = n.wants.length > LIMIT;
       const before = n.alarm;
-      if (!(this.day === 1 && !this.sugarOn)) n.alarm = Math.max(0, n.alarm + (over ? dt / DIE : -dt / 9));
+      if (!this.intro) n.alarm = Math.max(0, n.alarm + (over ? dt / DIE : -dt / 9));
       if (before < 0.02 && n.alarm >= 0.02) this.events.push({ t: 'warn', node: n });
       if (n.alarm >= 1) {
         this.over = n;
@@ -446,7 +461,7 @@ export class Round {
           c.full = false;
           c.to = c.src;
           this.score++;
-          if (this.racing <= 0) this.charge = Math.min(1, this.charge + (0.028 / (1 + this.day * 0.12)) * this.chargeRate);
+          if (this.racing <= 0 && this.has('race')) this.charge = Math.min(1, this.charge + (0.028 / (1 + this.day * 0.12)) * this.chargeRate);
           this.events.push({ t: 'fed', node: at, cargo: c.cargo });
         }
         if (at.free > this.t) continue;
@@ -467,6 +482,12 @@ export class Round {
       }
     }
     for (const c of gone) this.recall(c);
+    const line = new Map<string, number>();
+    for (const c of this.cells) if (c.wait > 0.12) {
+      const at = c.dir > 0 ? c.line.b : c.line.a;
+      line.set(at, (line.get(at) ?? 0) + 1);
+    }
+    for (const n of this.nodes.values()) n.queue += ((line.get(n.id) ?? 0) - n.queue) * Math.min(1, dt / 1.2);
   }
 
   /** From the third day blood that stands still too long can clot. */
@@ -475,7 +496,7 @@ export class Round {
       l.clot += dt;
       if (l.clot > 22) l.clot = 0;
     }
-    if (this.day < 3 || this.night || this.t - this.lastClot < 38) return;
+    if (!this.has('clot') || this.night || this.t - this.lastClot < 38) return;
     const worst = [...this.lines.values()].filter((l) => l.len > 9).sort((a, b) => b.busy - a.busy)[0];
     if (!worst || worst.busy < 2.5) return;
     worst.clot = 0.01;
@@ -495,11 +516,17 @@ export class Round {
     }
     const d = this.body.days;
     this.happening = this.day <= d.length ? d[this.day - 1]! : d[1 + Math.floor(this.rnd() * (d.length - 1))]!;
-    const bag: Prize[] = ['wide', 'air', 'sugar', 'valve', 'vessel', 'rush'];
-    if (this.day >= 4) bag.push('heart', 'heart');
-    const a = this.day === 2 ? 'wide' : bag[Math.floor(this.rnd() * bag.length)]!;
-    const rest = this.day === 2 ? (['air'] as Prize[]) : bag.filter((x) => x !== a);
-    this.choice = [a, rest[Math.floor(this.rnd() * rest.length)]!];
+    const bag: Prize[] = ['air', 'vessel'];
+    if (this.sugarOn) bag.push('sugar');
+    if (this.has('wide')) bag.push('wide');
+    if (this.has('race')) bag.push('rush');
+    if (this.has('valve')) bag.push('valve');
+    if (this.has('heart')) bag.push('heart', 'heart');
+    // the morning that explains waiting in line also offers the cure
+    const wide = this.day === (this.lessons ? 3 : 2);
+    const a = wide ? 'wide' : bag[Math.floor(this.rnd() * bag.length)]!;
+    const rest = bag.filter((x) => x !== a);
+    this.choice = [a, wide ? 'air' : rest[Math.floor(this.rnd() * rest.length)]!];
     this.events.push({ t: 'dawn' });
   }
   take(p: Prize): void {
@@ -522,6 +549,21 @@ export class Round {
   reaches(n: Node, cargo: Cargo): boolean {
     const f = this.field(n);
     return [...this.nodes.values()].some((s) => s.kind === 'source' && s.cargo === cargo && f.has(s.id));
+  }
+  /** The way from the source that feeds an organ, and the stop on it with the longest line. */
+  route(n: Node, cargo: Cargo): { lines: Line[]; slow: Node | null } {
+    const f = this.field(n);
+    const from = [...this.nodes.values()].filter((s) => s.kind === 'source' && s.cargo === cargo && f.has(s.id)).sort((a, b) => f.get(a.id)!.d - f.get(b.id)!.d)[0];
+    const lines: Line[] = [];
+    let slow: Node | null = null;
+    for (let at = from; at && at !== n;) {
+      const l = f.get(at.id)!.line!;
+      lines.push(l);
+      if (at.queue > 1 && at.queue > (slow?.queue ?? 0)) slow = at;
+      at = this.nodes.get(l.a === at.id ? l.b : l.a)!;
+      if (lines.length > 99) break;
+    }
+    return { lines, slow };
   }
   /** Why an organ is in trouble, in a few words. */
   why(n: Node): 'air' | 'sugar' | 'cells' | 'sugarcells' | 'crowd' {

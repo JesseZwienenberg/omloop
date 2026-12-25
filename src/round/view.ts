@@ -1,6 +1,5 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container } from 'pixi.js';
-import { anatomy } from '../content/anatomy';
 import { BodyView } from '../render/body';
 import { glyphBatch, organBatch, ribbonBatch, type Batch } from '../render/mesh';
 import * as pal from '../render/palette';
@@ -26,12 +25,16 @@ export class RoundView {
   cam = { x: 0, y: 90, k: 3 };
   /** Set by two fingers; until the next new organ the camera leaves you alone. */
   free = false;
+  /** Room for what lies over the picture; the picture moves over gently when it changes. */
   inset = { top: 92, bottom: 104 };
+  private room = { top: 92, bottom: 104 };
   time = 0;
   round: Round | null = null;
   body!: Body;
   reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   selected: Line | null = null;
+  /** The way to the organ you asked about. */
+  route: { lines: Set<Line>; slow: Node | null } | null = null;
   /** What a tap would land on: lines, stops or junctions light up. */
   aim: 'wide' | 'valve' | 'heart' | null = null;
   stroke: { pts: Pt[]; to: Pt | null; ok: boolean } | null = null;
@@ -64,19 +67,19 @@ export class RoundView {
     this.look = null;
     this.replay = null;
     this.selected = null;
+    this.route = null;
     this.stroke = null;
     this.hint = null;
-    // the octopus borrows the slot of a pose this page does not use
-    if (body.bones) anatomy('swim').bones = body.bones;
-    this.bodyView.show(body.bones ? 'swim' : 'walk', 3.2 * this.app.renderer.resolution);
+    this.bodyView.show('walk', 3.2 * this.app.renderer.resolution);
     this.bodyView.bend(still);
+    this.room = { ...this.inset };
     Object.assign(this.cam, this.goal());
   }
   get w(): number { return this.app.screen.width; }
   get h(): number { return this.app.screen.height; }
   private goal(): { x: number; y: number; k: number } {
     const r = this.round;
-    const H = this.h - this.inset.top - this.inset.bottom;
+    const H = this.h - this.room.top - this.room.bottom;
     let [x, y, w, h] = this.body.view;
     if (r && !r.over) {
       const ps = [...r.nodes.values()].map((n) => n.p);
@@ -89,7 +92,7 @@ export class RoundView {
     if (this.look) return { x: this.look[0], y: this.look[1], k: Math.min(7, k * 1.8) };
     return { x: x + w / 2, y: y + h / 2, k };
   }
-  private get mid(): Pt { return [this.w / 2, (this.inset.top + this.h - this.inset.bottom) / 2]; }
+  private get mid(): Pt { return [this.w / 2, (this.room.top + this.h - this.room.bottom) / 2]; }
   toWorld(x: number, y: number): Pt {
     const m = this.mid;
     return [(x - m[0]) / this.cam.k + this.cam.x, (y - m[1]) / this.cam.k + this.cam.y];
@@ -109,7 +112,7 @@ export class RoundView {
   /** Size of marks on the screen: a little larger when the camera is close. */
   get mark(): number { return Math.min(1.5, Math.max(0.92, this.cam.k / 3.3)); }
   colour(c: Cargo): pal.RGB {
-    return c === 'sugar' ? pal.GOLD : this.body.id === 'octopus' ? [0.36, 0.66, 1] : pal.blood(0.19);
+    return c === 'sugar' ? pal.GOLD : pal.blood(0.19);
   }
 
   private frame(dt: number): void {
@@ -125,9 +128,12 @@ export class RoundView {
       this.onBeat?.();
     }
     this.thump = Math.max(0, this.thump - dt * 5);
+    const settle = this.reduced ? 1 : 1 - Math.exp(-dt * 7);
+    this.room.top += (this.inset.top - this.room.top) * settle;
+    this.room.bottom += (this.inset.bottom - this.room.bottom) * settle;
     if (!this.free) {
       const g = this.goal();
-      const e = this.reduced ? 1 : 1 - Math.exp(-dt * (this.look ? 3 : 2.4));
+      const e = this.reduced ? 1 : 1 - Math.exp(-dt * (this.look ? 3 : this.route ? 7 : 2.4));
       this.cam.x += (g.x - this.cam.x) * e;
       this.cam.y += (g.y - this.cam.y) * e;
       this.cam.k *= Math.pow(g.k / this.cam.k, e);
@@ -180,21 +186,16 @@ export class RoundView {
       return n ? 0.2 + 0.7 * Math.max(0, 1 - (r!.t - n.fed) / 1.2) + (r!.busy && n.site ? (r!.factor(n.site) - 1) * 0.15 : 0) : 0.05;
     };
     const o = this.organs;
-    if (this.body.id === 'human') {
-      this.shape(o, 6, 0, 45, 15.5, 15, 0, 0.1, 0.3, 0.6, 0.5 + 0.5 * Math.sin(this.time * 1.3));
-      for (const s of [-1, 1]) {
-        this.shape(o, 0, s * 10.8, 113, 8.2, 18, s * -0.07, on('thigh' + s), work('thigh' + s));
-        this.shape(o, 0, s * 13.9, 151, 5.2, 12.5, s * 0.02, on('calf' + s), work('calf' + s), 0.85);
-        this.shape(o, 0, s * 22.8, 51, 5, 15.5, s * -0.31, on('elbow' + s), work('elbow' + s));
-        this.shape(o, 0, s * 30, 75, 3.8, 12.5, s * -0.27, on('hand' + s), work('hand' + s), 0.85);
-      }
-      this.shape(o, 1, 0, 10.5, 7, 6.8, 0, on('brain'), work('brain') + 0.1);
-      this.shape(o, 3, -7.4, 67, 9, 6.6, 0, on('liver'), work('liver'));
-      this.shape(o, 2, 0, 89.5, 9.6, 7.8, 0, on('gut'), work('gut'));
-    } else {
-      this.shape(o, 1, 0, 70, 7, 6, 0, on('brain'), work('brain') + 0.1);
-      for (const s of [-1, 1]) this.shape(o, 4, s * 12, 61, 5, 5, 0, on('eye' + s), work('eye' + s));
+    this.shape(o, 6, 0, 45, 15.5, 15, 0, 0.1, 0.3, 0.6, 0.5 + 0.5 * Math.sin(this.time * 1.3));
+    for (const s of [-1, 1]) {
+      this.shape(o, 0, s * 10.8, 113, 8.2, 18, s * -0.07, on('thigh' + s), work('thigh' + s));
+      this.shape(o, 0, s * 13.9, 151, 5.2, 12.5, s * 0.02, on('calf' + s), work('calf' + s), 0.85);
+      this.shape(o, 0, s * 22.8, 51, 5, 15.5, s * -0.31, on('elbow' + s), work('elbow' + s));
+      this.shape(o, 0, s * 30, 75, 3.8, 12.5, s * -0.27, on('hand' + s), work('hand' + s), 0.85);
     }
+    this.shape(o, 1, 0, 10.5, 7, 6.8, 0, on('brain'), work('brain') + 0.1);
+    this.shape(o, 3, -7.4, 67, 9, 6.6, 0, on('liver'), work('liver'));
+    this.shape(o, 2, 0, 89.5, 9.6, 7.8, 0, on('gut'), work('gut'));
   }
 
   // ---------------------------------------------------------------- building blocks
@@ -247,10 +248,10 @@ export class RoundView {
   private drawLines(r: Round, px: number): void {
     const lines = [...r.lines.values()];
     const aim = this.aim === 'wide' && Math.sin(this.time * 6) > -0.3;
-    for (const l of lines) this.tube(l.pts, (this.half(l) + 2.6) * px, l === this.selected || (aim && !l.wide) ? pal.BONE : CASING, 1, 1);
+    for (const l of lines) this.tube(l.pts, (this.half(l) + 2.6) * px, l === this.selected || this.route?.lines.has(l) || (aim && !l.wide) ? pal.BONE : CASING, 1, 1);
     for (const l of lines) {
       const crowd = Math.min(1, l.busy / 9);
-      const base = mix(NIGHT, this.body.id === 'octopus' ? [0.2, 0.32, 0.62] : [0.62, 0.17, 0.2], r.night ? 0.62 : 0.85);
+      const base = mix(NIGHT, [0.62, 0.17, 0.2], r.night ? 0.62 : 0.85);
       this.tube(l.pts, this.half(l) * px, mix(base, pal.AMBER, crowd * 0.75), 1, 0);
       if (l.clot) {
         const p = along(l.pts, l.len / 2);
@@ -270,7 +271,7 @@ export class RoundView {
     }
   }
   private drawCells(r: Round, px: number): void {
-    const empty: pal.RGB = this.body.id === 'octopus' ? [0.55, 0.52, 0.72] : [0.55, 0.42, 0.82];
+    const empty: pal.RGB = [0.55, 0.42, 0.82];
     for (const c of r.cells) {
       const l = c.line;
       const p = along(l.pts, c.dir > 0 ? c.s : l.len - c.s);
@@ -290,18 +291,19 @@ export class RoundView {
     const sq = this.thump * this.thump;
     for (const n of r.nodes.values()) {
       const [x, y] = n.p;
+      // orange always means the same: cells wait in line here
+      if (n.queue > 2.2 || this.route?.slow === n) {
+        const f = this.reduced ? 0.3 : (this.time * 0.9) % 1;
+        const R = (n.kind === 'source' ? 25 : n.kind === 'join' ? 15 : 27) * u;
+        this.dot(g, x, y, R, pal.AMBER, 1, 4);
+        this.dot(g, x, y, R * (1 + f * 0.5), pal.AMBER, 1 - f, 4);
+      }
       if (n.kind === 'source') {
         const air = n.cargo === 'air';
         const R = (n.id === 'heart0' ? 21 : 17) * u;
         this.dot(this.cells, x, y, (R * 1.02) / 0.75, CASING, 0.95, 6);
         this.dot(this.cells, x, y, (R * 0.86) / 0.75, mix(NIGHT, this.colour(n.cargo!), 0.22), 1, 6);
         this.shape(this.front, air ? 5 : 2, x, y + (air ? R * 0.05 : 0), R * 0.92, R * 0.98, 0, 1, 1 + 0.4 * sq, 1, air ? sq : 0, mix(this.colour(n.cargo!), [1, 1, 1], 0.12));
-        // cells that are home and ready
-        const k = Math.min(18, n.home);
-        for (let i = 0; i < k; i++) {
-          const a = -Math.PI / 2 + (i - (k - 1) / 2) * 0.33;
-          this.dot(g, x + Math.cos(a) * R * 1.24, y + Math.sin(a) * R * 1.24, (2.7 * u) / (air ? 0.75 : 0.62), this.colour(n.cargo!), 1, air ? 6 : 8);
-        }
         if (!r.linesOf(n.id).length) this.beckon(x, y, R * 1.3);
         if (n.valve) this.dot(g, x, y, R * 1.08, pal.GOLD, 1, 4);
         else if (this.aim === 'valve') this.dot(g, x, y, R * 1.12, pal.BONE, 0.9, 4);
@@ -313,6 +315,7 @@ export class RoundView {
       const R = 9 * u * pop;
       const shake = n.alarm > 0.45 && !this.reduced ? Math.sin(this.time * 40) * 1.6 * n.alarm * px : 0;
       const busy = r.busy && r.factor(n.site!) > 1;
+      if (busy) this.dot(g, x + shake, y, R * (1.42 + (this.reduced ? 0 : 0.12 * Math.sin(this.time * 6))), pal.BONE, 0.9, 4);
       const glad = Math.max(0, 1 - (r.t - n.fed) / 0.5);
       this.dot(g, x + shake, y, (R + 2.5 * u) / 0.75, CASING, 1, 6);
       this.dot(g, x + shake, y, R / 0.75, n.alarm > 0 ? mix(pal.BONE, pal.ALARM, Math.min(1, 0.35 + n.alarm)) : busy ? pal.BONE : [0.72, 0.76, 0.84], 1, 6);
