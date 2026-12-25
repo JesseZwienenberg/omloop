@@ -35,6 +35,13 @@ export class Editor {
   private future: string[] = [];
   lastSize = 5;
 
+  /** Organs that cannot be reached yet. */
+  asleep: ReadonlySet<string> = new Set();
+  /** Dots that catch a finger from further away, because they are what the player is asked to touch. */
+  wanted: ReadonlySet<string> = new Set();
+  /** For beginners: every line runs between the heart and an organ, never from organ to organ. */
+  simple = false;
+
   constructor(public ports: Ports) {}
 
   load(d: Design): void {
@@ -79,8 +86,11 @@ export class Editor {
   private candidates(p: Pt, reach: number): { snap: Snap; score: number }[] {
     const out: { snap: Snap; score: number }[] = [];
     for (const [name, at] of Object.entries(this.ports)) {
+      if (this.asleep.has(name.split('.')[0]!)) continue;
       const d = dist(p, at);
-      if (d < reach) out.push({ snap: { type: 'port', name, at }, score: d / reach });
+      const wanted = this.wanted.has(name);
+      const r = wanted ? reach * 1.6 : reach;
+      if (d < r) out.push({ snap: { type: 'port', name, at }, score: d / r - (wanted ? 0.5 : 0) });
     }
     for (const [name, at] of Object.entries(this.design.nodes)) {
       const d = dist(p, at);
@@ -105,10 +115,18 @@ export class Editor {
     if (port && dist(p, port.snap.at) < 2.6) return port.snap;
     return (all.find((c) => c.snap.type !== 'port') ?? port)?.snap ?? null;
   }
+  /** The rules of `link`, and the stricter ones for beginners. `{red}` and `{purple}` are filled in by the lesson. */
+  private link(a: Snap, b: Snap): ReturnType<typeof link> {
+    const side = (s: Snap): string => (s.type === 'port' && s.name.includes('.') ? s.name.slice(-1) : '');
+    if (this.simple && !sameSnap(a, b) && side(a) && side(b)) {
+      return { why: side(a) === 'o' ? 'This line has to end at the big {purple} dot at the heart.' : 'That dot gives no blood. The line has to start at the big {red} dot below the heart.' };
+    }
+    return link(a, b);
+  }
   /** Best place to end a stroke that started at `from`. Only valid targets attract the line. */
   snapEnd(from: Snap, p: Pt, reach: number, travelled: number): Snap | null {
     for (const c of this.candidates(p, reach)) {
-      if (!('kind' in link(from, c.snap))) continue;
+      if (!('kind' in this.link(from, c.snap))) continue;
       if (c.snap.type === 'vessel' || c.snap.type === 'node') {
         // do not let a line fall back onto the vessel it just left
         if (from.type === 'vessel' && c.snap.type === 'vessel' && c.snap.id === from.id && (travelled < 14 || Math.abs(c.snap.s - from.s) < 8)) continue;
@@ -129,7 +147,7 @@ export class Editor {
   whyNot(from: Snap, p: Pt, reach: number): string {
     for (const c of this.candidates(p, reach)) {
       if (c.snap.type !== 'port') continue;
-      const l = link(from, c.snap);
+      const l = this.link(from, c.snap);
       if ('why' in l && l.why) return l.why;
     }
     return '';

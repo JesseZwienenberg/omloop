@@ -1,7 +1,7 @@
 import { branchSize, trunk, vesselsOf, type Lesson, type Situation, type Step } from '../game/coach';
 import type { VesselKind } from '../sim/design';
 import { vesselCurve } from '../sim/design';
-import { nearest, type Pt } from '../sim/geom';
+import { curve, nearest, type Pt } from '../sim/geom';
 import { anatomy, portsFor } from './anatomy';
 
 /**
@@ -75,11 +75,21 @@ const goodFor = (s: Situation): string => (s.forecast ? `This network is good fo
 const feed = (organ: string, title: string, text: string, by: Pt[]): Step => ({
   id: 'feed-' + organ, title, text,
   done: (s) => fed(s, organ),
-  aim: () => ({ dots: ['A', organ + '.i'], trace: { pts: [[6.5, 57], ...by, place(organ).i], kind: 'a' } }),
+  aim: () => ({ dots: ['A', organ + '.i'], trace: { pts: curve([[6.5, 57], ...by, place(organ).i]), kind: 'a' } }),
 });
 const thin = (organ: string, title: string, text: string): Step => {
   const wide = (s: Situation) => vesselsOf(s.design, organ).filter((v) => v.size > 3);
   return { id: 'thin-' + organ, title, text, done: (s) => !wide(s).length, aim: (s) => ({ spot: wide(s)[0]!.id }) };
+};
+
+/** Goes before every step: a vessel that does nothing confuses more than a missing one. */
+export const LOOSE: Step = {
+  id: 'loose', title: 'This vessel gets no blood',
+  text: 'The glowing vessel is not connected to the heart. Blood only comes out of the big {red} dot below the heart. Take this vessel away and draw it again.',
+  done: (s) => !s.loose.length,
+  aim: (s) => ({ spot: s.loose[0]! }),
+  button: 'Take it away',
+  remove: (s) => s.loose,
 };
 
 export const LESSONS: Record<string, Lesson> = {
@@ -145,10 +155,10 @@ export const LESSONS: Record<string, Lesson> = {
       wayBack('It needs a way back', 'Trace the line from the {purple} dot back to the heart.'),
       branch('Split the vessel', 'Put your finger on the {red} vessel where the line begins, and trace it to the other leg.'),
       wayBack('It needs a way back', 'Trace the line from the {purple} dot back to the heart.'),
-      feed('brain', 'New: the brain', 'The legs are ready. On a long walk the brain needs blood too, or the athlete faints. Trace the line from the heart up to the brain.', [[11, 46], [9, 30]]),
+      feed('brain', 'New: the brain', 'The legs are ready. On a long walk the brain needs blood too, or the athlete faints. Start at the big {red} dot below the heart, and follow the line up to the brain.', [[14, 52], [17, 42], [12, 28]]),
       wayBack('It needs a way back', 'Trace the line from the {purple} dot back to the heart.'),
       thin('brain', 'Small organ, thin vessel', 'The brain needs only a little blood. A thin vessel saves blood for the legs. Tap the glowing vessel.'),
-      feed('cor', 'Feed the heart itself', 'The heart is a muscle and needs blood as well. Trace the short line from the {red} dot to the ring around the heart.', [[9.5, 53]]),
+      feed('cor', 'Feed the heart itself', 'The heart is a muscle and needs blood as well. Start at the big {red} dot again, and follow the short line to the small {red} dot just above it.', [[9.5, 53]]),
       wayBack('It needs a way back', 'Trace the line from the {purple} dot back to the heart.'),
       thin('cor', 'Thin is enough here too', 'The heart muscle needs only a little blood. Tap the glowing vessel.'),
       read('parts', 'This walk has three parts', 'With the buttons below you can look at each part. The hill is the hardest, so build for the hill.'),

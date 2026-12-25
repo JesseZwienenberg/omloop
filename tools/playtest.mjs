@@ -132,6 +132,50 @@ if (want(3)) {
   check('no console errors', !P.problems.length, P.problems.join(' | '));
   await P.close();
 }
+if (want(4)) {
+  console.log('Level 4, with a vessel on the wrong dot');
+  const legs = JSON.parse((await import('node:fs')).readFileSync('tests/solutions.json', 'utf8')).uphill.time;
+  legs.vessels.push({ id: 'v90', a: 'cor.i', b: 'brain.i', kind: 'a', size: 6, pts: [[12, 28]] });
+  const save = saveUpTo(4);
+  save.levels['long-walk'] = { ...done, done: false, tries: 0, slots: [{ ...legs, next: 91 }, null, null] };
+  const P = await phone({ width, height, save });
+  const names = async () => (await P.design()).vessels.map((v) => `${v.a}>${v.b}`);
+  await P.tap('#continue');
+  await P.wait(700);
+  check('says that the vessel gets no blood', await stepId(P) === 'loose');
+  await P.shot('l4-loose' + tag);
+  await P.tap('#coach-next');
+  await P.wait(300);
+  check('takes it away and asks again', await stepId(P) === 'feed-brain' && !(await names()).includes('cor.i>brain.i'));
+  check('the dot of the heart muscle is out of sight', await P.page.evaluate(() => window.omloop.scene.asleep.has('cor')));
+  await P.shot('l4-brain' + tag);
+  await P.draw([-30, 40], [-30, 70]);
+  check('a line from nowhere is explained', /Start where/.test(await P.page.locator('.slip').textContent()));
+  await P.draw('brain.i', [12, 28], [14, 34]);
+  check('so is a line that stops halfway', /Not there yet/.test(await P.page.locator('.slip').textContent()));
+  await P.shot('l4-slip' + tag);
+  await P.draw([9.8, 48], [17, 42], [12, 28], 'brain.i');
+  await answer(P, true);
+  check('a finger beside the big dot still finds it', (await names()).includes('A>brain.i'), (await names()).join(' '));
+  for (let i = 0; i < 8 && await stepId(P) !== 'start'; i++) {
+    const id = await stepId(P);
+    if (await P.page.locator('#coach-next').count()) await P.tap('#coach-next');
+    else if (id === 'feed-cor') { await P.shot('l4-cor' + tag); await P.draw('A', 'cor.i'); await answer(P, true); }
+    else {
+      const at = await P.page.evaluate(() => { const p = window.omloop.current; const v = p.editor.design.vessels.find((x) => x.id === window.omloop.scene.spot); const c = p.editor.curveOf(v); return c[c.length >> 1]; });
+      await P.tapAt(at);
+      await P.setSize(id.startsWith('thin') ? 2 : 6);
+      await P.tap('#done');
+    }
+    await P.wait(300);
+  }
+  check('the lesson leads to Start', await stepId(P) === 'start', (await names()).join(' '));
+  await P.shot('l4-ready' + tag);
+  const r = await P.run();
+  check('and that finishes', r.done, r.text);
+  check('no console errors', !P.problems.length, P.problems.join(' | '));
+  await P.close();
+}
 if (want(7)) {
   console.log('Level 7, second-hand blood with a bypass');
   const P = await phone({ width, height, save: saveUpTo(7) });

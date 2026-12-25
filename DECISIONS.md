@@ -49,6 +49,10 @@ Choices made while building, and why. The physics of the brief is implemented as
   networks drawn in another way all end up at the right sentence. Nothing is locked: Start always works.
 - “Fast enough” is not a guess. The lesson runs the real event with the network in the background.
 - Controls appear when they are explained: the blood bar in level 3, phases, lenses and vitals in level 4.
+- In a lesson every line runs between the heart and an organ, organs without a step yet stay out of sight, and the dots
+  that are asked for catch the finger from further away. A failed line is explained on the card, and a vessel that hangs
+  on nothing is pointed out before anything else.
+- There is no magnifier while drawing. It hid more of the body than the finger did.
 - Levels 3 and 4 start with the network of the level before, so they are about one new idea instead of redrawing.
 - The lesson ends when the level is done with it. Levels finished before there were lessons still get theirs, until level 4
   is done. The menu can skip a lesson or bring it back.

@@ -1,5 +1,5 @@
 import 'pixi.js/unsafe-eval'; // also runs under a strict content security policy
-import { Application, Container, Graphics, Matrix, RenderTexture, Sprite } from 'pixi.js';
+import { Application, Container } from 'pixi.js';
 import { anatomy, AORTA, CAVA, HEART, type OrganPlace } from '../content/anatomy';
 import { muscleOf } from '../sim/body';
 import type { Design, DVessel, Ports } from '../sim/design';
@@ -29,6 +29,8 @@ interface VesselView {
   cells: Float32Array;
   /** Per sample: 1 where a vessel drawn later runs over this one. */
   under: Uint8Array;
+  /** An artery that hangs on nothing: no blood can get into it. */
+  empty: boolean;
 }
 
 export interface Stroke {
@@ -59,9 +61,6 @@ export class Scene {
   private glyphs!: Batch;
   private cells!: Batch;
   private readonly warp = new Warp();
-  private loupe!: Sprite;
-  private loupeTex!: RenderTexture;
-  private loupeRing!: Graphics;
 
   sport: Sport = 'run';
   places: OrganPlace[] = [];
@@ -87,9 +86,10 @@ export class Scene {
   spot: string | null = null;
   /** Ports that beckon, e.g. where a drawing can start. */
   beckon = new Set<string>();
+  /** Organs a lesson has not come to yet: shown without dots and gauge. */
+  asleep: ReadonlySet<string> = new Set();
   rules: Rule[] = [];
   ruleOn: boolean[] = [];
-  loupeAt: { x: number; y: number; world: Pt } | null = null;
 
   /** Camera: world cm at the centre of the free area, and pixels per cm. */
   cam = { x: 0, y: 90, s: 3.3 };
@@ -121,19 +121,8 @@ export class Scene {
     this.cells = glyphBatch(6000);
     this.world.addChild(this.body.mesh, this.organs.mesh, this.tubes.mesh, this.cells.mesh, this.glyphs.mesh);
     this.app.stage.addChild(this.world);
-    this.loupeTex = RenderTexture.create({ width: 132, height: 132, resolution: Math.min(2, window.devicePixelRatio || 1) });
-    this.loupe = new Sprite(this.loupeTex);
-    this.loupe.anchor.set(0.5);
-    const mask = new Graphics().circle(0, 0, 64).fill(0xffffff);
-    this.loupe.mask = mask;
-    this.loupeRing = new Graphics().circle(0, 0, 65).stroke({ width: 2.5, color: 0xefe6d8, alpha: 0.9 }).circle(0, 0, 3).stroke({ width: 1.5, color: 0xefe6d8 });
-    const back = new Graphics().circle(0, 0, 66).fill(0x0a0f1b);
-    this.loupeGroup.addChild(back, mask, this.loupe, this.loupeRing);
-    this.loupeGroup.visible = false;
-    this.app.stage.addChild(this.loupeGroup);
     this.app.ticker.add((t) => this.frame(Math.min(0.1, t.deltaMS / 1000)));
   }
-  private readonly loupeGroup = new Container();
 
   get width(): number {
     return this.app.screen.width;
@@ -231,6 +220,7 @@ export class Scene {
       return {
         v, i, rest, now: new Float32Array(rest.length), n, len, from: v.kind === 'a' ? Math.min(a, b) * (a <= b ? 1 : -1) : 999,
         radius: o?.radius ?? 0.2, grow: o?.grow ?? 0, cells: o?.cells ?? new Float32Array(0), under: new Uint8Array(n),
+        empty: v.kind === 'a' && !depth.has(v.a) && !depth.has(v.b),
       };
     });
     if (this.snap && this.snap.flow.length !== this.views.length) this.snap = null;
@@ -326,7 +316,6 @@ export class Scene {
     this.drawCells(sim, dt);
     this.drawGlyphs(px);
     for (const b of [this.organs, this.tubes, this.glyphs, this.cells]) b.end();
-    this.drawLoupe();
   }
 
   private watchSpeed(dt: number): void {
@@ -681,6 +670,7 @@ export class Scene {
     const lensDim = this.lens === 'flow' ? 1 : this.lens === 'oxygen' ? 0.7 : 0.35;
     for (const v of this.views) {
       const f = snap ? snap.flow[v.i]! : 0;
+      if (v.empty && f === 0) continue;
       // mean speed in cm/s from flow and cross-section, capped so the eye can follow
       const speed = Math.sign(f) * Math.min(95, (Math.abs(f) * 1000) / 60 / (0.25 * 2 ** (v.v.size / 2)));
       const step = still ? 0 : ((speed === 0 ? 0 : speed) * Math.min(sim, dt * 2.2)) / v.len;
@@ -740,6 +730,7 @@ export class Scene {
     const { snap, glyphs: g } = this;
     if (this.bare) return;
     this.places.forEach((p, i) => {
+      if (this.asleep.has(p.id)) return;
       const o = snap?.organs[i];
       this.warp.at(p.c[0], p.c[1]);
       const sat = o ? Math.min(1, Math.max(0, o.sat)) : 0;
@@ -756,6 +747,7 @@ export class Scene {
     };
     if (!this.running) {
       for (const p of this.places) {
+        if (this.asleep.has(p.id)) continue;
         port(p.id + '.i', p.i, false, pal.blood(0.19));
         port(p.id + '.o', p.o, true, pal.blood(0.075));
       }
@@ -773,20 +765,6 @@ export class Scene {
       }
     const t = this.stroke?.target;
     if (t) this.dot(g, t[0], t[1], 5.6 + 0.4 * Math.sin(this.time * 12), pal.BONE, 1, 4, 0, 0, px / 5.6);
-  }
-
-  private drawLoupe(): void {
-    const l = this.loupeAt;
-    this.loupeGroup.visible = !!l;
-    if (!l) return;
-    const zoom = Math.max(7.5, this.cam.s * 1.9);
-    const m = new Matrix(zoom / this.cam.s, 0, 0, zoom / this.cam.s, 0, 0);
-    // the world container already carries the camera; map its screen space into the loupe
-    const [sx, sy] = this.toScreen(l.world);
-    m.tx = 66 - (sx * zoom) / this.cam.s;
-    m.ty = 66 - (sy * zoom) / this.cam.s;
-    this.app.renderer.render({ container: this.world, target: this.loupeTex, clear: true, clearColor: [0.03, 0.045, 0.08, 1], transform: m.append(this.world.localTransform) });
-    this.loupeGroup.position.set(l.x, l.y);
   }
 
   resize(): void {

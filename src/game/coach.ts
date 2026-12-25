@@ -14,6 +14,8 @@ export interface Situation {
   forecast: { completed: boolean; time: number } | null;
   /** The single change that helps most, null when none does. */
   best: { vessel: string; step: 1 | -1; name: string } | null;
+  /** Vessels that hang on nothing, see `loose`. */
+  loose: string[];
   /** Steps the player has read and closed. */
   read: ReadonlySet<string>;
   limit: number;
@@ -36,6 +38,8 @@ export interface Step {
   text: string | ((s: Situation) => string);
   done: (s: Situation) => boolean;
   aim?: (s: Situation) => Aim;
+  /** The button takes these vessels away. */
+  remove?: (s: Situation) => string[];
   /** The step is closed by reading it. */
   button?: string;
   /** The button shows this network first, and puts the old one back afterwards. */
@@ -61,6 +65,26 @@ export const stepOf = (l: Lesson, s: Situation): number => {
   const i = l.steps.findIndex((x) => !x.done(s));
   return i < 0 ? l.steps.length - 1 : i;
 };
+
+/**
+ * Vessels that have no connection to the heart, straight or by way of others. They look finished but
+ * can never do anything.
+ */
+export function loose(d: Design): string[] {
+  const joined = new Set(['A', 'V']);
+  for (let more = true; more; ) {
+    more = false;
+    for (const v of d.vessels) {
+      if (joined.has(v.a) === joined.has(v.b)) continue;
+      joined.add(v.a).add(v.b);
+      more = true;
+    }
+  }
+  return d.vessels.filter((v) => !joined.has(v.a)).map((v) => v.id);
+}
+/** Organs whose own step is still to come. They stay out of sight, so nobody connects them by accident. */
+export const asleep = (l: Lesson, s: Situation): Set<string> =>
+  new Set(l.steps.slice(stepOf(l, s) + 1).flatMap((x) => (x.id.startsWith('feed-') ? [x.id.slice(5)] : [])).filter((o) => !vesselsOf(s.design, o).length));
 
 const isOrgan = (n: string): boolean => n.includes('.');
 

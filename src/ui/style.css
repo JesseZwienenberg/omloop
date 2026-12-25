@@ -202,6 +202,7 @@ textarea { width: 100%; background: var(--ink); color: var(--bone); border: 0; b
 .coach .steps { display: flex; gap: 5px; margin-bottom: 2px; }
 .coach .steps i { height: 4px; flex: 1; max-width: 34px; border-radius: 2px; background: #35415f; }
 .coach .steps .done { background: #8b97b3; } .coach .steps .on { background: var(--bone); }
+.coach .slip { display: flex; gap: 8px; color: var(--amber); } .coach .slip .icon { width: 20px; height: 20px; margin-top: 1px; }
 .effect { display: grid; gap: 2px; margin-top: 4px; }
 .effect div { display: grid; grid-template-columns: 1fr 4em 24px 4em; align-items: center; } .effect span { color: var(--mute); }
 .effect em { font-style: normal; text-align: right; color: var(--mute); } .effect .icon { width: 16px; height: 16px; margin: 0 auto; color: var(--mute); }
