@@ -102,6 +102,9 @@ void main(){
   if (k < 0.5) {            // blood cell: bright centre, soft halo, pure light
     lit = exp(-r*r*7.0) + 0.55*exp(-r*r*30.0);
     finalColor = vec4(vCol.rgb*lit*vCol.a, lit*vCol.a*0.25); return;
+  } else if (k > 7.5) {     // a small solid square, the shape of sugar
+    vec2 q = abs(vUV) - 0.52; float d = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.14;
+    a = (1.0 - smoothstep(-aa,aa,d))*vCol.a; finalColor = vec4(vCol.rgb*a, a); return;
   } else if (k < 1.5 || k > 6.5) { // need ring: vK.z filled share, vK.w pulse; 7 leaves the middle open
     float t = atan(vUV.x, -vUV.y)/(2.0*PI); t = t < 0.0 ? t+1.0 : t;
     float w = 0.05 + 0.03*(1.0-vK.z) + 0.03*vK.w;
